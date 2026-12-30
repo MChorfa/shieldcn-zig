@@ -1,10 +1,12 @@
 const std = @import("std");
 const types = @import("../core/types.zig");
 const themes = @import("../render/themes.zig");
+const named = @import("../render/colors.zig");
 const group = @import("../render/group.zig");
 const static_provider = @import("../providers/static.zig");
 const audit = @import("../util/audit.zig");
 const router = @import("router.zig");
+const params = @import("params.zig");
 const response = @import("response.zig");
 const badge_style = @import("badge_style.zig");
 
@@ -35,14 +37,8 @@ fn respondGroup(allocator: std.mem.Allocator, fd: i32, route: router.Route) !voi
     }
 
     const query = route.query;
-    const colors = themes.resolveTheme(
-        query.variant,
-        query.mode,
-        query.theme,
-        query.color,
-        query.label_color,
-        query.value_color,
-    );
+    var hex_buf: [7]u8 = undefined;
+    const colors = groupColors(query, &hex_buf);
 
     var configs: std.ArrayList(types.BadgeConfig) = .empty;
     defer {
@@ -67,6 +63,12 @@ fn respondGroup(allocator: std.mem.Allocator, fd: i32, route: router.Route) !voi
     const group_svg = try group.renderBadgeGroupSvg(allocator, configs.items, .{ .gap = 4 });
     defer allocator.free(group_svg);
     response.respond(fd, 200, "image/svg+xml", group_svg);
+}
+
+/// One look for the whole group. `hex_buf` backs the color, so it must live as long as the result.
+fn groupColors(query: params.BadgeParams, hex_buf: *[7]u8) types.ResolvedColors {
+    const color = if (query.color) |c| named.resolve(c, query.isWcag3(), hex_buf) else null;
+    return themes.resolveTheme(query.variant, query.mode, query.theme, color, query.label_color, query.value_color);
 }
 
 /// Parse one sub-spec and append it, with its own copies of the label and value.
@@ -94,4 +96,16 @@ fn appendSpec(
     var query = route.query;
     query.gradient = null;
     try configs.append(allocator, badge_style.baseConfig(query, label_owned, value_owned, colors));
+}
+
+// ------------------------------------------------------------------
+// Tests
+// ------------------------------------------------------------------
+
+test "a group color is written as hex, also when it is a name" {
+    var buf: [7]u8 = undefined;
+    const digits = groupColors(.{ .variant = .branded, .color = "ff6b6b" }, &buf);
+    try std.testing.expectEqualStrings("#ff6b6b", digits.label_bg);
+    const name = groupColors(.{ .variant = .branded, .color = "green" }, &buf);
+    try std.testing.expectEqualStrings("#16a34a", name.label_bg);
 }

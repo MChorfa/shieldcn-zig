@@ -316,9 +316,9 @@ fn writeLabel(
     x: f32,
     baseline_y: f32,
 ) !void {
-    // In split mode, upstream always uses #fafafa for label text (muted foreground).
+    // On the dark half of split mode, upstream always uses #fafafa for label text.
     const fill = config.label_text_color orelse
-        if (config.split) "#fafafa" else config.colors.label_fg;
+        if (halves(config)) "#fafafa" else config.colors.label_fg;
     if (!halves(config)) {
         try list.appendSlice(allocator, "<g>");
     }

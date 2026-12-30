@@ -86,6 +86,7 @@ test {
     _ = @import("util/format.zig");
     _ = @import("render/themes.zig");
     _ = @import("render/raster.zig");
+    _ = @import("render/coverage.zig");
     _ = @import("render/paint.zig");
     _ = @import("render/transform.zig");
     _ = @import("render/colors.zig");
@@ -97,6 +98,8 @@ test {
     _ = @import("server/router.zig");
     _ = @import("server/http.zig");
     _ = @import("server/socket_test.zig");
+    _ = @import("server/badge.zig");
+    _ = @import("server/badge_group.zig");
     _ = @import("server/badge_icon.zig");
     _ = @import("server/badge_style.zig");
     _ = @import("providers/static.zig");

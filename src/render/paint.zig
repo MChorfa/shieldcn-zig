@@ -3,6 +3,7 @@ const types = @import("../core/types.zig");
 const hex_util = @import("../util/hex.zig");
 const svg = @import("svg.zig");
 const raster = @import("raster.zig");
+const Coverage = @import("coverage.zig").Coverage;
 
 /// shieldcn-zig — render/paint.zig
 /// What fills a shape in the PNG: one color or a linear gradient.
@@ -58,19 +59,22 @@ pub const Surface = struct {
         allocator.free(self.pixels);
     }
 
-    pub fn paint(self: *Surface, coverage: []const f32, clip: ?[]const f32, source: Source, opacity: f32) void {
+    pub fn paint(self: *Surface, shape: Coverage, clip: ?Coverage, source: Source, opacity: f32) void {
         const flat: [3]f32 = switch (source) {
             .solid => |rgb| channels(rgb),
             .gradient => @splat(0),
         };
-        for (self.pixels, coverage, 0..) |*p, c, i| {
-            const a = @min(c, 1) * opacity * if (clip) |k| @min(k[i], 1) else 1;
+        for (shape.data, 0..) |c, i| {
+            const x = shape.x + i % shape.width;
+            const y = shape.y + i / shape.width;
+            const p = &self.pixels[y * self.width + x];
+            const a = @min(c, 1) * opacity * if (clip) |k| @min(k.at(x, y), 1) else 1;
             const src = switch (source) {
                 .solid => flat,
                 // Sampled at the middle of the pixel.
                 .gradient => |g| g.at(
-                    @as(f32, @floatFromInt(i % self.width)) + 0.5,
-                    @as(f32, @floatFromInt(i / self.width)) + 0.5,
+                    @as(f32, @floatFromInt(x)) + 0.5,
+                    @as(f32, @floatFromInt(y)) + 0.5,
                 ),
             };
             for (0..3) |k| p[k] = src[k] * a + p[k] * (1 - a);

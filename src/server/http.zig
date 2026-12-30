@@ -7,6 +7,7 @@ const providers = @import("providers.zig");
 const socket = @import("socket.zig");
 const response = @import("response.zig");
 const badge = @import("badge.zig");
+const router = @import("router.zig");
 
 /// shieldcn-zig — server/http.zig
 /// HTTP server: accepts connections and routes the one request each of them sends.
@@ -145,8 +146,11 @@ pub const Server = struct {
         json_body: []const u8,
         record: *audit.AuditRecord,
     ) void {
-        const name = path["/memo/".len..];
-        const key = name[0 .. std.mem.indexOfAny(u8, name, ".?") orelse name.len];
+        const key = router.memoKey(allocator, path) catch {
+            record.status = 400;
+            response.respond(client_fd, 400, "application/json", "{\"error\":\"invalid key\"}");
+            return;
+        };
 
         const parsed = std.json.parseFromSlice(struct {
             label: []const u8,

@@ -95,7 +95,7 @@ pub fn parseQueryString(allocator: std.mem.Allocator, query: []const u8) !BadgeP
         } else if (eqlIgnoreCase(key, "label")) {
             set(allocator, &params.label, decoded);
         } else if (eqlIgnoreCase(key, "labelOpacity")) {
-            params.label_opacity = std.fmt.parseFloat(f32, decoded) catch params.label_opacity;
+            params.label_opacity = opacity(decoded) orelse params.label_opacity;
             allocator.free(decoded);
         } else if (eqlIgnoreCase(key, "gradient")) {
             if (parseGradient(decoded, false) != null) {
@@ -137,6 +137,12 @@ pub fn parseQueryString(allocator: std.mem.Allocator, query: []const u8) !BadgeP
 
     if (gradient_text) |text| params.gradient = parseGradient(text, params.isWcag3());
     return params;
+}
+
+/// 0 to 1. Null for anything else, and for `nan` and `inf`, which parseFloat accepts.
+fn opacity(text: []const u8) ?f32 {
+    const v = std.fmt.parseFloat(f32, text) catch return null;
+    return if (v >= 0 and v <= 1) v else null;
 }
 
 /// `a,b[,more][,angle]`, as upstream shieldcn reads it. Null unless every part is valid.
@@ -293,6 +299,14 @@ test "sizes are bounded" {
     try std.testing.expectEqual(256, p.height.?);
     try std.testing.expectEqual(1, p.font_size.?);
     try std.testing.expectEqual(null, p.radius);
+}
+
+test "opacity is a number from 0 to 1" {
+    try std.testing.expectEqual(0.5, opacity("0.5").?);
+    try std.testing.expectEqual(1, opacity("1").?);
+    for ([_][]const u8{ "-inf", "inf", "nan", "-1", "1.1", "1e9", "", "x" }) |bad| {
+        try std.testing.expectEqual(null, opacity(bad));
+    }
 }
 
 test "gradient takes two or more colors and an optional angle" {

@@ -91,6 +91,19 @@ pub fn parseBadgePath(
     };
 }
 
+/// The key in `/memo/{key}`, read the way a GET reads it, so that `v1.2` stays `v1.2`.
+/// The extension of an image route may be there, and is not part of the key.
+pub fn memoKey(allocator: std.mem.Allocator, path_with_query: []const u8) ![]const u8 {
+    const path = path_with_query[0 .. std.mem.indexOfScalar(u8, path_with_query, '?') orelse path_with_query.len];
+    var name = path["/memo/".len..];
+    for ([_][]const u8{ ".svg", ".png", ".json" }) |ext| {
+        if (!std.mem.endsWith(u8, name, ext)) continue;
+        name = name[0 .. name.len - ext.len];
+        break;
+    }
+    return decodePathSegment(allocator, name);
+}
+
 /// Percent-decode a URL path segment (e.g. %25 → %, %20 → space).
 /// Unlike query decoding, '+' is treated as a literal plus, not a space.
 fn decodePathSegment(allocator: std.mem.Allocator, input: []const u8) ![]const u8 {
@@ -142,6 +155,22 @@ test "parseBadgePath github stars" {
     try std.testing.expectEqualStrings("vercel", route.segments[2]);
     try std.testing.expectEqualStrings("next.js", route.segments[3]);
     try std.testing.expectEqualStrings("png", route.format);
+}
+
+test "a memo key is the same for PUT and GET" {
+    const allocator = std.testing.allocator;
+    for ([_][]const u8{ "/memo/deploy", "/memo/v1.2", "/memo/caf%C3%A9" }) |path| {
+        const put = try memoKey(allocator, path);
+        defer allocator.free(put);
+        const url = try std.mem.concat(allocator, u8, &.{ path, ".json?mode=dark" });
+        defer allocator.free(url);
+        var route = try parseBadgePath(allocator, url);
+        defer route.deinit(allocator);
+        try std.testing.expectEqualStrings(route.segments[1], put);
+        const with_extension = try memoKey(allocator, url);
+        defer allocator.free(with_extension);
+        try std.testing.expectEqualStrings(put, with_extension);
+    }
 }
 
 test "parseBadgePath static badge" {

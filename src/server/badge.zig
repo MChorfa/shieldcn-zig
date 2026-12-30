@@ -14,6 +14,10 @@ const badge_style = @import("badge_style.zig");
 /// shieldcn-zig — server/badge.zig
 /// One badge request: route, provider data, look, icon, then SVG, PNG or JSON.
 ///
+/// Past this many characters, a drawn label or message ends in `…`. A provider chooses its
+/// text, and an npm license, for example, can be megabytes long.
+const max_drawn = 256;
+
 /// Sets the status of `record`; the caller prints it.
 pub fn serve(ctx: providers.Context, fd: i32, path: []const u8, record: *audit.AuditRecord) !void {
     const allocator = ctx.allocator;
@@ -83,10 +87,10 @@ fn sendBadge(
     record: *audit.AuditRecord,
 ) void {
     if (std.mem.eql(u8, format, "svg")) {
-        const body = svg.renderBadgeSvg(allocator, config);
+        const body = drawn(allocator, config, svg.renderBadgeSvg);
         sendBody(allocator, fd, "image/svg+xml", body, "render", record);
     } else if (std.mem.eql(u8, format, "png")) {
-        const body = png.renderBadgePng(allocator, config);
+        const body = drawn(allocator, config, png.renderBadgePng);
         sendBody(allocator, fd, "image/png", body, "render", record);
     } else {
         const body = jsonBody(allocator, config);
@@ -94,6 +98,26 @@ fn sendBadge(
     }
 }
 
+fn drawn(allocator: std.mem.Allocator, config: types.BadgeConfig, render: anytype) ![]const u8 {
+    var short = config;
+    short.label = try clip(allocator, config.label);
+    defer if (short.label.ptr != config.label.ptr) allocator.free(short.label);
+    short.value = try clip(allocator, config.value);
+    defer if (short.value.ptr != config.value.ptr) allocator.free(short.value);
+    return render(allocator, short);
+}
+
+/// `text` itself when it is short enough, or else a copy that the caller frees.
+fn clip(allocator: std.mem.Allocator, text: []const u8) ![]const u8 {
+    if (text.len <= max_drawn) return text;
+    const view = std.unicode.Utf8View.init(text) catch return text; // Drawn as one `?`.
+    var it = view.iterator();
+    for (0..max_drawn) |_| _ = it.nextCodepointSlice() orelse return text;
+    if (it.i == text.len) return text;
+    return std.mem.concat(allocator, u8, &.{ text[0..it.i], "…" });
+}
+
+/// The text as it is, however long: this is data, not a drawing.
 fn jsonBody(allocator: std.mem.Allocator, config: types.BadgeConfig) ![]const u8 {
     return std.fmt.allocPrint(allocator, "{f}", .{std.json.fmt(.{
         .label = config.label,
@@ -119,4 +143,32 @@ fn sendBody(
     };
     defer allocator.free(body);
     response.respond(fd, 200, content_type, body);
+}
+
+// ------------------------------------------------------------------
+// Tests
+// ------------------------------------------------------------------
+
+test "long text is cut between characters, and only when drawn" {
+    const allocator = std.testing.allocator;
+    const exact = "é" ** max_drawn;
+    try std.testing.expectEqual(exact, try clip(allocator, exact));
+    const cut = try clip(allocator, exact ++ "x");
+    defer allocator.free(cut);
+    try std.testing.expectEqualStrings(exact ++ "…", cut);
+
+    const huge = "a" ** 100_000;
+    const config = types.BadgeConfig{ .label = "license", .value = huge, .colors = .{
+        .label_bg = "#111",
+        .label_fg = "#fff",
+        .value_bg = "#111",
+        .value_fg = "#fff",
+        .border = null,
+    } };
+    const image = try drawn(allocator, config, svg.renderBadgeSvg);
+    defer allocator.free(image);
+    try std.testing.expect(std.mem.count(u8, image, "<path") < max_drawn + 20);
+    const json = try jsonBody(allocator, config);
+    defer allocator.free(json);
+    try std.testing.expect(std.mem.indexOf(u8, json, huge) != null);
 }

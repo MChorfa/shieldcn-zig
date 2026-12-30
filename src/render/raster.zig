@@ -3,6 +3,10 @@ const hex_util = @import("../util/hex.zig");
 const paint = @import("paint.zig");
 const types = @import("../core/types.zig");
 const Affine = @import("transform.zig").Affine;
+const coverage = @import("coverage.zig");
+const Point = coverage.Point;
+const Edge = coverage.Edge;
+const cover = coverage.cover;
 
 /// shieldcn-zig — render/raster.zig
 /// Draws the SVG that render/svg.zig writes, so PNG and SVG show the same badge.
@@ -13,10 +17,6 @@ pub const Surface = paint.Surface;
 
 pub const Error = error{ OutOfMemory, UnsupportedSvg };
 
-const Point = struct { x: f32, y: f32 };
-/// `closing` marks the edge that only closes a subpath for filling; a stroke skips it.
-const Edge = struct { a: Point, b: Point, closing: bool = false };
-
 // ------------------------------------------------------------------
 // SVG walk
 // ------------------------------------------------------------------
@@ -25,13 +25,17 @@ pub fn draw(allocator: std.mem.Allocator, svg: []const u8, width: u32, height: u
     var arena_state = std.heap.ArenaAllocator.init(allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
+    // What one shape needs, given back before the next.
+    var scratch_state = std.heap.ArenaAllocator.init(allocator);
+    defer scratch_state.deinit();
+    const scratch = scratch_state.allocator();
 
     const n = @as(usize, width) * height;
     var surface = Surface{ .width = width, .height = height, .pixels = try allocator.alloc([4]f32, n) };
     errdefer surface.deinit(allocator);
     @memset(surface.pixels, .{ 0, 0, 0, 0 });
 
-    var clip: ?[]const f32 = null;
+    var clip: ?coverage.Coverage = null;
     var in_clip_def = false;
     var in_mask = false;
     var group_clipped = false;
@@ -39,6 +43,7 @@ pub fn draw(allocator: std.mem.Allocator, svg: []const u8, width: u32, height: u
 
     var rest = svg;
     while (std.mem.indexOfScalar(u8, rest, '<')) |open| {
+        _ = scratch_state.reset(.retain_capacity);
         const close = std.mem.indexOfScalarPos(u8, rest, open, '>') orelse return error.UnsupportedSvg;
         const tag = rest[open + 1 .. close];
         rest = rest[close + 1 ..];
@@ -63,19 +68,19 @@ pub fn draw(allocator: std.mem.Allocator, svg: []const u8, width: u32, height: u
             if (in_mask) continue;
             const d = attr(tag, "d") orelse return error.UnsupportedSvg;
             const m = try Affine.parse(attr(tag, "transform") orelse "");
-            const edges = try flatten(arena, d, m);
+            const edges = try flatten(scratch, d, m);
             if (in_clip_def) {
                 clip = try cover(arena, edges, width, height);
                 continue;
             }
             const k = if (group_clipped or attr(tag, "clip-path") != null) clip else null;
-            try paintPath(arena, &surface, tag, .{ .edges = edges, .m = m, .clip = k }, gradients.items);
+            try paintPath(scratch, &surface, tag, .{ .edges = edges, .m = m, .clip = k }, gradients.items);
         } else if (std.mem.eql(u8, name, "circle")) {
             const c = Point{ .x = try number(attr(tag, "cx") orelse "0"), .y = try number(attr(tag, "cy") orelse "0") };
             var edges: std.ArrayList(Edge) = .empty;
-            try disc(arena, &edges, c, try number(attr(tag, "r") orelse "0"));
+            try disc(scratch, &edges, c, try number(attr(tag, "r") orelse "0"));
             if (try color(attr(tag, "fill"))) |rgb| {
-                surface.paint(try cover(arena, edges.items, width, height), null, .{ .solid = rgb }, 1);
+                surface.paint(try cover(scratch, edges.items, width, height), null, .{ .solid = rgb }, 1);
             }
         } else if (!std.mem.eql(u8, name, "svg") and !std.mem.eql(u8, name, "defs")) {
             return error.UnsupportedSvg;
@@ -84,7 +89,7 @@ pub fn draw(allocator: std.mem.Allocator, svg: []const u8, width: u32, height: u
     return surface;
 }
 
-const Shape = struct { edges: []const Edge, m: Affine, clip: ?[]const f32 };
+const Shape = struct { edges: []const Edge, m: Affine, clip: ?coverage.Coverage };
 
 /// Fill, then stroke, as SVG orders them.
 fn paintPath(
@@ -403,56 +408,6 @@ fn outline(arena: std.mem.Allocator, path: []const Edge, width: f32, round_cap: 
         try disc(arena, &out, e.b, width / 2);
     }
     return out.items;
-}
-
-const rows_per_pixel = 16;
-const Crossing = struct {
-    x: f32,
-    winding: i32,
-
-    fn before(_: void, a: Crossing, b: Crossing) bool {
-        return a.x < b.x;
-    }
-};
-
-/// Fraction of each pixel inside the shape, by the nonzero rule.
-fn cover(arena: std.mem.Allocator, edges: []const Edge, width: u32, height: u32) Error![]const f32 {
-    const out = try arena.alloc(f32, @as(usize, width) * height);
-    @memset(out, 0);
-    if (edges.len == 0) return out;
-    const hits = try arena.alloc(Crossing, edges.len);
-    const max_x: f32 = @floatFromInt(width);
-
-    for (0..@as(usize, height) * rows_per_pixel) |row| {
-        const y = (@as(f32, @floatFromInt(row)) + 0.5) / rows_per_pixel;
-        var n: usize = 0;
-        for (edges) |e| {
-            if ((e.a.y <= y) == (e.b.y <= y)) continue;
-            hits[n] = .{
-                .x = e.a.x + (y - e.a.y) / (e.b.y - e.a.y) * (e.b.x - e.a.x),
-                .winding = if (e.b.y > e.a.y) 1 else -1,
-            };
-            n += 1;
-        }
-        if (n < 2) continue;
-        std.mem.sort(Crossing, hits[0..n], {}, Crossing.before);
-        const line = out[row / rows_per_pixel * width ..][0..width];
-        var winding: i32 = 0;
-        for (hits[0 .. n - 1], hits[1..n]) |h, next| {
-            winding += h.winding;
-            if (winding != 0) addSpan(line, std.math.clamp(h.x, 0, max_x), std.math.clamp(next.x, 0, max_x));
-        }
-    }
-    return out;
-}
-
-fn addSpan(line: []f32, from: f32, to: f32) void {
-    if (to <= from) return;
-    var x: usize = @intFromFloat(from);
-    while (x < line.len and @as(f32, @floatFromInt(x)) < to) : (x += 1) {
-        const left: f32 = @floatFromInt(x);
-        line[x] += (@min(to, left + 1) - @max(from, left)) / rows_per_pixel;
-    }
 }
 
 // ------------------------------------------------------------------

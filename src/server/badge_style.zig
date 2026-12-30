@@ -52,15 +52,12 @@ pub fn resolve(query: params.BadgeParams, path_color: ?[]const u8, hex_buf: *[7]
     }
     if (query.gradient) |*gradient| {
         // The gradient is the background, so text must contrast with it and not with
-        // labelColor or the theme. A text color from the query turns this off.
-        label_text = query.label_text_color;
+        // labelColor or the theme. A text color from the query wins, for its own text only:
+        // upstream then drops the contrast of the other text too, which can hide it.
         const fg = hex_util.gradientFg(gradient.colors());
-        const chosen = query.value_color != null or query.label_text_color != null;
-        if (!chosen) {
-            colors.label_fg = fg;
-            label_text = fg;
-        }
-        if (!chosen or split) colors.value_fg = fg;
+        colors.label_fg = fg;
+        colors.value_fg = query.value_color orelse fg;
+        label_text = query.label_text_color orelse fg;
     }
     return .{ .colors = colors, .split = split, .label_text = label_text };
 }
@@ -146,19 +143,17 @@ test "a gradient picks the text color and a stronger label" {
     try std.testing.expectEqual(0.7, (try configFor(a, "gradient=sunset")).label_opacity);
 }
 
-test "a text color from the query wins over the gradient's" {
+test "a text color from the query wins, and the other text stays readable" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    const plain = try configFor(a, "");
-    const value = try configFor(a, "gradient=fff,eee&valueColor=ff0000");
-    try std.testing.expectEqualStrings("#ff0000", value.value_color.?);
-    try std.testing.expectEqualStrings(plain.colors.label_fg, value.colors.label_fg);
-    try std.testing.expectEqual(null, value.label_text_color);
-    const label = try configFor(a, "gradient=fff,eee&labelTextColor=00ff00");
-    try std.testing.expectEqualStrings("#00ff00", label.label_text_color.?);
-    try std.testing.expectEqualStrings(plain.colors.value_fg, label.colors.value_fg);
-    // As upstream does, split mode still takes the message color from the gradient.
-    const split = try configFor(a, "gradient=fff,eee&labelTextColor=00ff00&split=true");
-    try std.testing.expectEqualStrings("#18181b", split.colors.value_fg);
+    const expect = std.testing.expectEqualStrings;
+    for ([_][]const u8{ "", "&split=true" }) |mode| {
+        const value = try configFor(a, try std.mem.concat(a, u8, &.{ "gradient=fff,eee&valueColor=ff0000", mode }));
+        try expect("#ff0000", value.value_color.?);
+        try expect("#18181b", value.label_text_color.?);
+        const label = try configFor(a, try std.mem.concat(a, u8, &.{ "gradient=fff,eee&labelTextColor=00ff00", mode }));
+        try expect("#00ff00", label.label_text_color.?);
+        try expect("#18181b", label.colors.value_fg);
+    }
 }
