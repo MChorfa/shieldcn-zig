@@ -1,34 +1,23 @@
-# shieldcn-zig Traceability Matrix
+# What protects what
 
-CKODEX / cortAIx Factory CSR control mapping for the shieldcn clean-room Zig reimplementation.
+Each row names the code and the test. Run them all:
 
-## Implemented Controls
+```sh
+zig build test --system zig-pkg -Doptimize=ReleaseSafe --summary all
+```
 
-| Control | Status | Evidence | Verifier |
-|---------|--------|----------|----------|
-| CFY-DSG-ZERO (Zero-trust default) | Implemented | Architecture: no implicit trust between server and providers; every upstream request validated | Self |
-| CFY-NET-ING (Ingress closed by default) | Implemented | Server binds to 127.0.0.1 unless `BIND_HOST` explicitly set | Self |
-| CFY-NET-EGR (Egress closed by default) | Implemented | `src/net/egress.zig` allowlist enforcement; unknown hosts return 403 | Self |
-| NET-FIL-WHIT (Whitelist filtering) | Implemented | `ALLOWED_HOSTS` array in `src/net/egress.zig` | Self |
-| IMP-COD-HARD (No hardcoded secrets) | Implemented | All secrets loaded from environment at startup; compile-time assertion via build step | Self |
-| CFY-SEC-COD (Secret coding standards) | Implemented | No secret-like strings in source; `providerFetch` loads tokens from env only | Self |
-| CFY-CRY-REST (Encryption at rest) | Partial | Designed for SQLCipher integration in `src/db/sqlite.zig` | Self |
-| CFY-CRY-E2E (E2E encryption) | Implemented | All provider fetches enforce TLS via `std.http.Client`; no plaintext HTTP | Self |
-| IAM-AUT-LEAS (Least privilege) | Implemented | GitHub token pool stores zero-scope read-only tokens | Self |
-| INC-LOG-CONS (Log retention) | Designed | Structured JSON audit logging in `src/util/log.zig`; 12-month retention policy documented | Self |
-| TST-BSL-SAST (SAST) | Designed | CI runs `zig fmt --check` and `zig build test` | Self |
-| FPR-TRAC (Traceability) | Implemented | This document | Self |
-| PRR-REL-SBOM (SBOM) | Designed | To be generated via `syft` at build time | Self |
-| PRR-REL-SIGN (Signed artifacts) | Designed | Docker image to be signed with `cosign` | Self |
+| Risk | What the server does | Code | Test |
+| --- | --- | --- | --- |
+| A URL puts markup into an SVG | Colors must be a known name or hex digits | `src/render/colors.zig` | `resolve accepts names and hex, and nothing else` |
+| A request makes it call another host | Exact host list, https only | `src/net/egress.zig` | `isAllowedHost matches the host, not the text` |
+| A path changes which API is called | Owner, repository and tag must be plain names | `src/net/egress.zig` | `isPlainName rejects path tricks` |
+| A redirect leaks a token | Requests with a token follow no redirect | `src/providers/fetch.zig` | none, tried by hand |
+| A huge size exhausts memory | Sizes are capped, and PNGs over 1 million pixels are refused | `src/server/params.zig`, `src/render/png.zig` | `sizes are bounded` |
+| A silent client blocks everyone | It is dropped after 5 seconds | `src/server/http.zig` | none, tried by hand |
+| The audit log records the wrong request | It copies the strings it prints | `src/util/audit.zig` | `storePending outlives the caller's buffer` |
 
-## SSDLC Stage Mapping
+## Not covered
 
-| Stage | Module | Control |
-|-------|--------|---------|
-| Design | `src/net/egress.zig` | CFY-NET-ING, CFY-NET-EGR, NET-FIL-WHIT |
-| Design | `src/server/http.zig` | CFY-DSG-ZERO |
-| Build | `src/providers/fetch.zig` | CFY-CRY-E2E, IAM-AUT-LEAS |
-| Build | `src/crypto/vault.zig` (planned) | CFY-CRY-REST, CFY-SEC-COD |
-| Build | `src/util/log.zig` (planned) | INC-LOG-CONS |
-| Test | `build.zig` + CI | TST-BSL-SAST |
-| Release | `Dockerfile` + `evidence/bundle.json` | PRR-REL-SBOM, PRR-REL-SIGN, FPR-TRAC |
+- The server has no TLS, no login and no rate limit. Put a proxy in front of it.
+- A provider that never answers blocks every other request.
+- Release images have no build provenance.

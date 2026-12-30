@@ -10,7 +10,7 @@ curl -s 'http://127.0.0.1:5335/badge/build-passing-green.svg?size=sm'
 
 | Route | Shows | Network |
 | --- | --- | --- |
-| `/badge/{label}-{message}-{color}` | Text you supply. `_` becomes a space | no |
+| `/badge/{label}-{message}-{color}` | Text you supply. The label is optional. `_` is a space, `--` a hyphen, `__` an underscore | no |
 | `/group/{badge}\|{badge}.svg` | Several static badges in one SVG. Encode the bar as `%7C` | no |
 | `/memo/{key}` | A value stored with `PUT`, kept in memory until the server stops | no |
 | `/npm/{package}` | Latest version | yes |
@@ -33,18 +33,24 @@ Request the `.json` form and compare it when that matters.
 | `mode` | `dark` `light` | `dark` |
 | `theme` | `dark` `light` `high-contrast` | follows `mode` |
 | `wcag` | `3` picks darker fills that pass an APCA contrast of 60 with white text | off |
-| `color` `labelColor` `valueColor` `labelTextColor` | a name or a hex value | from the path |
+| `color` | the badge: a name or a hex value | from the path |
+| `labelColor` | the label half. Implies `split` | none |
+| `valueColor` `labelTextColor` | the message text and the label text | whichever of black or white reads better |
 | `label` | replaces the label | from the path |
-| `logo` | an icon name | chosen from the route |
+| `font` | `inter` `geist` `geist-mono` | `inter` |
+| `logo` `logoColor` | an icon name and its color. Icons with their own colors keep them | chosen from the route |
 | `split` `statusDot` | `true` | off |
-| `gradient` | a color | none |
-| `height` `fontSize` `radius` `padX` `iconSize` `gap` `labelGap` | pixels | from `size` |
+| `height` `fontSize` `radius` `padX` `iconSize` `gap` `labelGap` | pixels, 256 at most, or 128 for `fontSize` and `radius` | from `size` |
 
-Two combinations draw badly today. `variant=outline&mode=light` gives white text on a white page.
-`statusDot=true` lets the label overlap the message.
+A color that is neither a known name nor hex digits is ignored. So is `gradient`, which shieldcn has and this does not.
+`outline` and `ghost` have no fill, so pick the `mode` that matches the page.
+
+## Tokens
+
+The server reads `GITHUB_TOKEN` and `GITLAB_TOKEN` when it starts. Separate several with commas.
+Successful provider answers are cached in memory for up to an hour.
 
 ## Differences from shieldcn
 
-Text uses SF Pro outlines, where shieldcn uses Inter, so widths differ by a few pixels.
 Each letter is its own path, so files are larger.
 `wcag=3` is an addition and does not exist in shieldcn.

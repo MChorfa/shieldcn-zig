@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>shieldcn-zig — Badge Engine</title>
-<meta name="description" content="Pure-Zig badge engine with SVG/PNG/JSON output, 6 visual variants, multi-provider support, and SLSA Level 3 CI/CD.">
+<meta name="description" content="Pure-Zig badge engine with SVG/PNG/JSON output, 6 visual variants, and npm, GitHub and GitLab providers.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=DM+Sans:opsz,wght@9..40,400..600&family=JetBrains+Mono:wght@400..600&display=swap" rel="stylesheet">
@@ -607,7 +607,7 @@
   <h1>shieldcn<span class="accent">-zig</span></h1>
   <p class="tagline">
     A pure-Zig badge engine with SVG, PNG, and JSON output.
-    No external rendering dependencies. SLSA Level 3 CI/CD.
+    No external rendering dependencies.
   </p>
   <div class="badges">
     <img src="badges/build-passing-green.svg" alt="build passing">
@@ -618,7 +618,7 @@
   <div class="meta">
     <div class="stat"><div class="num">6</div><div class="label">Variants</div></div>
     <div class="stat"><div class="num">4</div><div class="label">Sizes</div></div>
-    <div class="stat"><div class="num">5</div><div class="label">Themes</div></div>
+    <div class="stat"><div class="num">3</div><div class="label">Themes</div></div>
     <div class="stat"><div class="num">6</div><div class="label">Providers</div></div>
     <div class="stat"><div class="num">1</div><div class="label">Build dep</div></div>
   </div>
@@ -646,7 +646,7 @@ curl "http://localhost:5335/badge/license-MIT-orange.svg?variant=branded"</pre>
 
   <p>
     Words are separated by hyphens. The final segment before the extension is the color.
-    For values that contain hyphens, use <code>%2D</code> or override the label/message with query parameters.
+    Write a hyphen inside a label or message as <code>--</code>, and an underscore as <code>__</code>.
   </p>
 
   <div class="subsection-label">Unique example badges</div>
@@ -654,10 +654,8 @@ curl "http://localhost:5335/badge/license-MIT-orange.svg?variant=branded"</pre>
     <div class="card"><div class="card-label">pure zig</div><div class="badge-display"><img src="badges/pure-zig.svg" alt="pure zig v0.16.0"></div></div>
     <div class="card"><div class="card-label">airgap ready</div><div class="badge-display"><img src="badges/airgap-ready.svg" alt="airgap ready"></div></div>
     <div class="card"><div class="card-label">offline mode</div><div class="badge-display"><img src="badges/offline-mode.svg" alt="offline mode"></div></div>
-    <div class="card"><div class="card-label">slsa level 3</div><div class="badge-display"><img src="badges/slsa-level-3.svg" alt="slsa level 3 attested"></div></div>
     <div class="card"><div class="card-label">multi arch</div><div class="badge-display"><img src="badges/multi-arch.svg" alt="multi arch"></div></div>
     <div class="card"><div class="card-label">dagger powered</div><div class="badge-display"><img src="badges/dagger-powered.svg" alt="dagger powered"></div></div>
-    <div class="card"><div class="card-label">ckodex compliant</div><div class="badge-display"><img src="badges/ckodex-compliant.svg" alt="ckodex compliant"></div></div>
   </div>
 
   <div class="subsection-label">Offline and self-hosted</div>
@@ -782,11 +780,10 @@ curl "http://localhost:5335/badge/license-MIT-orange.svg?variant=branded"</pre>
 <!-- ================================================================ -->
 <section id="options">
   <div class="section-header"><span class="num">06</span><h2>Layout Options</h2></div>
-  <p class="section-desc">Split mode, status dots, gradients, and custom labels.</p>
+  <p class="section-desc">Split mode, status dots, and custom labels.</p>
   <div class="grid grid-4">
     <div class="card"><div class="card-label">split=true</div><div class="badge-display"><img src="badges/split.svg" alt="split"></div><div class="card-url">?split=true</div></div>
     <div class="card"><div class="card-label">statusDot=true</div><div class="badge-display"><img src="badges/status-dot.svg" alt="status dot"></div><div class="card-url">?statusDot=true</div></div>
-    <div class="card"><div class="card-label">gradient=blue</div><div class="badge-display"><img src="badges/gradient.svg" alt="gradient"></div><div class="card-url">?gradient=blue</div></div>
     <div class="card"><div class="card-label">label=CI</div><div class="badge-display"><img src="badges/custom-label.svg" alt="custom label"></div><div class="card-url">?label=CI</div></div>
   </div>
 </section>
@@ -872,7 +869,7 @@ curl "http://localhost:5335/badge/license-MIT-orange.svg?variant=branded"</pre>
         <tr><td><code>variant</code></td><td>default, secondary, outline, ghost, destructive, branded</td><td>default</td></tr>
         <tr><td><code>size</code></td><td>xs, sm, default, lg</td><td>sm</td></tr>
         <tr><td><code>mode</code></td><td>dark, light</td><td>dark</td></tr>
-        <tr><td><code>theme</code></td><td>dark, light, high-contrast, enterprise, custom</td><td>dark</td></tr>
+        <tr><td><code>theme</code></td><td>dark, light, high-contrast</td><td>dark</td></tr>
         <tr><td><code>font</code></td><td>inter, geist, geist-mono</td><td>inter</td></tr>
         <tr><td><code>color</code></td><td>named or #hex</td><td>from path</td></tr>
         <tr><td><code>labelColor</code></td><td>named or #hex</td><td>theme</td></tr>
@@ -881,7 +878,6 @@ curl "http://localhost:5335/badge/license-MIT-orange.svg?variant=branded"</pre>
         <tr><td><code>label</code></td><td>string</td><td>from path</td></tr>
         <tr><td><code>split</code></td><td>true, false</td><td>auto (true when color present)</td></tr>
         <tr><td><code>statusDot</code></td><td>true, false</td><td>false</td></tr>
-        <tr><td><code>gradient</code></td><td>color name</td><td>null</td></tr>
         <tr><td><code>labelOpacity</code></td><td>float 0–1</td><td>0.85</td></tr>
         <tr><td><code>height</code></td><td>px</td><td>preset</td></tr>
         <tr><td><code>fontSize</code></td><td>px</td><td>preset</td></tr>
@@ -924,40 +920,20 @@ info: 737718371596000 POST /health 405 14</pre>
   <div class="arch-tree">
 <span class="dir">src/</span>
   <span class="dir">core/</span>        types, errors
-  <span class="dir">render/</span>      SVG builder, themes, tokens, measurement, PNG rasterizer, group composer
-  <span class="dir">icons/</span>       (planned) SimpleIcons, custom SVG
+  <span class="dir">render/</span>      SVG builder, fonts, colors, themes, PNG rasterizer, group composer
+  <span class="dir">icons/</span>       embedded icons and the lookup for them
   <span class="dir">providers/</span>   fetch layer, npm, static, github, gitlab
   <span class="dir">server/</span>      HTTP server, router, params
   <span class="dir">cache/</span>       LRU, backoff
   <span class="dir">net/</span>         egress allowlist
-  <span class="dir">db/</span>          token pool, memo store
+  <span class="dir">db/</span>          API tokens, memo store
   <span class="dir">util/</span>        hex colors, number formatting, structured audit logging
   </div>
 </section>
 
 <!-- ================================================================ -->
-<section id="compliance">
-  <div class="section-header"><span class="num">13</span><h2>CKODEX / CSR Compliance</h2></div>
-  <div class="table-wrap">
-    <table>
-      <thead><tr><th>Control</th><th>Status</th><th>Implementation</th></tr></thead>
-      <tbody>
-        <tr><td>Egress allowlist</td><td><span class="pill done">Done</span></td><td><code>src/net/egress.zig</code></td></tr>
-        <tr><td>No hardcoded secrets</td><td><span class="pill done">Done</span></td><td><code>src/providers/fetch.zig</code> loads from env</td></tr>
-        <tr><td>TLS enforcement</td><td><span class="pill done">Done</span></td><td>All fetches via <code>std.http.Client</code></td></tr>
-        <tr><td>Backoff + circuit breaker</td><td><span class="pill done">Done</span></td><td><code>src/cache/backoff.zig</code></td></tr>
-        <tr><td>Structured audit logging</td><td><span class="pill done">Done</span></td><td><code>src/util/audit.zig</code></td></tr>
-        <tr><td>SLSA Level 3</td><td><span class="pill done">Done</span></td><td>Dagger CI + Sigstore signing</td></tr>
-        <tr><td>Multi-arch builds</td><td><span class="pill done">Done</span></td><td>amd64, aarch64</td></tr>
-        <tr><td>SBOM generation</td><td><span class="pill done">Done</span></td><td>apko + cosign attest</td></tr>
-      </tbody>
-    </table>
-  </div>
-</section>
-
-<!-- ================================================================ -->
 <section id="build">
-  <div class="section-header"><span class="num">14</span><h2>Build &amp; Run</h2></div>
+  <div class="section-header"><span class="num">13</span><h2>Build &amp; Run</h2></div>
   <pre>zig build                    <span class="c"># compile</span>
 zig build test              <span class="c"># run all tests</span>
 zig build run -- serve      <span class="c"># start server on 127.0.0.1:5335</span>
@@ -972,41 +948,8 @@ curl http://localhost:5335/health</pre>
 </section>
 
 <!-- ================================================================ -->
-<section id="status">
-  <div class="section-header"><span class="num">15</span><h2>Project Status</h2></div>
-  <div class="table-wrap">
-    <table>
-      <thead><tr><th>Phase</th><th>Status</th></tr></thead>
-      <tbody>
-        <tr><td>Core SVG rendering (6 variants)</td><td><span class="pill done">Done</span></td></tr>
-        <tr><td>Text measurement + layout</td><td><span class="pill done">Done</span></td></tr>
-        <tr><td>Theme resolution (dark/light)</td><td><span class="pill done">Done</span></td></tr>
-        <tr><td>HTTP server + router</td><td><span class="pill done">Done</span></td></tr>
-        <tr><td>Static badge provider</td><td><span class="pill done">Done</span></td></tr>
-        <tr><td>npm provider</td><td><span class="pill done">Done</span></td></tr>
-        <tr><td>GitLab provider</td><td><span class="pill done">Done</span></td></tr>
-        <tr><td>GitHub provider</td><td><span class="pill done">Done</span></td></tr>
-        <tr><td>Egress allowlist</td><td><span class="pill done">Done</span></td></tr>
-        <tr><td>Per-provider backoff</td><td><span class="pill done">Done</span></td></tr>
-        <tr><td>In-memory LRU cache</td><td><span class="pill done">Done</span></td></tr>
-        <tr><td>Token pool + SQLite</td><td><span class="pill done">Done</span></td></tr>
-        <tr><td>Memo badges (GET + PUT)</td><td><span class="pill done">Done</span></td></tr>
-        <tr><td>Dagger CI/CD</td><td><span class="pill done">Done</span></td></tr>
-        <tr><td>SLSA Level 3</td><td><span class="pill done">Done</span></td></tr>
-        <tr><td>Multi-arch builds</td><td><span class="pill done">Done</span></td></tr>
-        <tr><td>OCI image (melange + apko)</td><td><span class="pill done">Done</span></td></tr>
-        <tr><td>Sigstore signing</td><td><span class="pill done">Done</span></td></tr>
-        <tr><td>Structured audit logging</td><td><span class="pill done">Done</span></td></tr>
-        <tr><td>PNG rasterization</td><td><span class="pill done">Done</span></td></tr>
-        <tr><td>Badge groups</td><td><span class="pill done">Done</span></td></tr>
-      </tbody>
-    </table>
-  </div>
-</section>
-
-<!-- ================================================================ -->
 <section id="dagger">
-  <div class="section-header"><span class="num">16</span><h2>Dagger CI/CD</h2></div>
+  <div class="section-header"><span class="num">14</span><h2>Dagger CI/CD</h2></div>
   <p class="section-desc">
     The <code>ci/main.zig</code> module runs the full pipeline in containers.
     It builds, tests, packages, and exports multi-arch Alpine images from the same code.
@@ -1018,32 +961,32 @@ curl http://localhost:5335/health</pre>
       <tbody>
         <tr><td><code>build</code></td><td><code>Directory</code></td><td><code>zig-out</code> for x86_64-linux-musl</td></tr>
         <tr><td><code>build-aarch-64</code></td><td><code>Directory</code></td><td><code>zig-out</code> for aarch64-linux-musl</td></tr>
-        <tr><td><code>test</code></td><td><code>String</code></td><td>Run <code>zig build check</code></td></tr>
-        <tr><td><code>lint</code></td><td><code>String</code></td><td>Alias for <code>test</code> (CI symmetry)</td></tr>
+        <tr><td><code>test</code></td><td><code>String</code></td><td>Run the unit tests and return the summary</td></tr>
+        <tr><td><code>lint</code></td><td><code>String</code></td><td>Run <code>zig build check</code></td></tr>
         <tr><td><code>container --arch=amd64|aarch64</code></td><td><code>Container</code></td><td>Runnable Alpine image with the binary</td></tr>
       </tbody>
     </table>
   </div>
 
-  <div class="subsection-label">Airgap-ready</div>
+  <div class="subsection-label">Building with no network</div>
   <p>
-    The module uses pinned base and runtime images and a vendored Zig package cache.
-    Once the images are mirrored, builds can run offline with no external network access.
+    The Zig dependencies are in <code>zig-pkg/</code>, so <code>zig build --system zig-pkg</code> needs no network.
+    The Dagger module itself downloads Zig and Alpine packages, so it does need one.
   </p>
 
   <div class="subsection-label">Install the Dagger CLI</div>
-  <pre>curl -L https://dl.dagger.io/dagger/install.sh | DAGGER_VERSION=0.21.7 sh</pre>
+  <pre>curl -L https://dl.dagger.io/dagger/install.sh | DAGGER_VERSION=0.21.9 sh</pre>
 
   <div class="subsection-label">Run CI locally</div>
-  <pre>dagger call lint --arg0=.
-dagger call test --arg0=.
-dagger call build --arg0=. export --path=./build-amd64
-dagger call build-aarch-64 --arg0=. export --path=./build-aarch64
-dagger call container --arg0=. --arg1=amd64 export --path=./shieldcn-amd64.tar</pre>
+  <pre>dagger call lint --arg-0=.
+dagger call test --arg-0=.
+dagger call build --arg-0=. export --path=./build-amd64
+dagger call build-aarch-64 --arg-0=. export --path=./build-aarch64
+dagger call container --arg-0=. --arg-1=amd64 export --path=./shieldcn-amd64.tar</pre>
 
   <div class="subsection-label">Multi-arch OCI image</div>
-  <pre>dagger call container --arg0=. --arg1=amd64 publish ghcr.io/mchorfa/shieldcn-zig:latest
-dagger call container --arg0=. --arg1=aarch64 publish ghcr.io/mchorfa/shieldcn-zig:latest-arm64</pre>
+  <pre>dagger call container --arg-0=. --arg-1=amd64 publish ghcr.io/mchorfa/shieldcn-zig:latest
+dagger call container --arg-0=. --arg-1=aarch64 publish ghcr.io/mchorfa/shieldcn-zig:latest-arm64</pre>
 
   <div class="subsection-label">Workflow wiring</div>
   <p>
@@ -1059,34 +1002,17 @@ dagger call container --arg0=. --arg1=aarch64 publish ghcr.io/mchorfa/shieldcn-z
   <div class="authority-inner">
     <div class="authority-title">Authority &amp; Evidence</div>
     <div class="authority-grid">
-      <div class="receipt">
-        <div class="receipt-time">2026-07-26T22:32:52Z</div>
-        <div class="receipt-event">generated · site artifact</div>
-        <div class="receipt-detail">deployed by GitHub Actions</div>
-      </div>
-
-      <div class="receipt">
-        <div class="receipt-time">2026-07-26T22:33:07Z</div>
-        <div class="receipt-event">exported · GitHub Pages</div>
-        <div class="receipt-detail">https://mchorfa.github.io/shieldcn-zig/</div>
-      </div>
-
       <div class="receipt receipt--proof">
-        <div class="receipt-time">2026-07-26T03:14:39Z</div>
-        <div class="receipt-event">attested · CKODEX / CSR</div>
-        <div class="receipt-detail">evidence/bundle.json</div>
+        <div class="receipt-time">last run</div>
+        <div class="receipt-event">checked · README commands</div>
+        <div class="receipt-detail"><a href="https://github.com/MChorfa/shieldcn-zig/blob/main/readme.lock.json">readme.lock.json</a></div>
       </div>
 
       <div class="receipt">
         <div class="receipt-time">—</div>
-        <div class="receipt-event">approved · MIT License</div>
-        <div class="receipt-detail">permissive open source</div>
+        <div class="receipt-event">licensed · MIT, fonts OFL 1.1</div>
+        <div class="receipt-detail"><a href="https://github.com/MChorfa/shieldcn-zig/tree/main/fonts">fonts/</a></div>
       </div>
-    </div>
-
-    <div class="stamp" title="sha256:948c6a01374922f8611279c522e44b88df950ed35daf9c55082838e797bab82f">
-      <span class="glyph" aria-hidden="true">◆</span>
-      sealed · sha256:948c6a…bab82f
     </div>
   </div>
 </section>

@@ -5,8 +5,7 @@ const hex_util = @import("../util/hex.zig");
 const contrast = @import("../util/contrast.zig");
 
 /// shieldcn-zig — render/themes.zig
-/// Comprehensive theme system: built-in (dark/light/high-contrast) +
-/// enterprise/custom themes with WCAG 3.0 contrast validation.
+/// The dark, light and high-contrast palettes, and how each variant uses them.
 ///
 /// Every badge goes through resolve() → one render function.
 
@@ -18,22 +17,17 @@ pub const ThemeName = enum {
     dark,
     light,
     high_contrast,
-    enterprise,
-    custom,
 
     pub fn fromString(str: []const u8) ?ThemeName {
         if (std.mem.eql(u8, str, "dark")) return .dark;
         if (std.mem.eql(u8, str, "light")) return .light;
         if (std.mem.eql(u8, str, "high-contrast")) return .high_contrast;
         if (std.mem.eql(u8, str, "highcontrast")) return .high_contrast;
-        if (std.mem.eql(u8, str, "enterprise")) return .enterprise;
-        if (std.mem.eql(u8, str, "custom")) return .custom;
         return null;
     }
 };
 
 /// A full color palette for a theme.
-/// Enterprise/custom themes can override any subset of these.
 pub const ThemePalette = struct {
     primary: []const u8 = "#fafafa",
     primary_foreground: []const u8 = "#18181b",
@@ -113,48 +107,6 @@ fn getPalette(theme: ThemeName) ThemePalette {
         .dark => dark_theme,
         .light => light_theme,
         .high_contrast => high_contrast_theme,
-        .enterprise, .custom => dark_theme, // base; caller merges overrides
-    };
-}
-
-// ------------------------------------------------------------------
-// Enterprise theme builder
-// ------------------------------------------------------------------
-
-pub const EnterpriseOverrides = struct {
-    primary: ?[]const u8 = null,
-    primary_foreground: ?[]const u8 = null,
-    secondary: ?[]const u8 = null,
-    secondary_foreground: ?[]const u8 = null,
-    destructive: ?[]const u8 = null,
-    destructive_foreground: ?[]const u8 = null,
-    accent: ?[]const u8 = null,
-    accent_foreground: ?[]const u8 = null,
-    background: ?[]const u8 = null,
-    foreground: ?[]const u8 = null,
-    border: ?[]const u8 = null,
-    input: ?[]const u8 = null,
-    muted: ?[]const u8 = null,
-    muted_foreground: ?[]const u8 = null,
-};
-
-/// Merge enterprise overrides onto a base palette.
-pub fn buildEnterpriseTheme(base: ThemePalette, overrides: EnterpriseOverrides) ThemePalette {
-    return .{
-        .primary = overrides.primary orelse base.primary,
-        .primary_foreground = overrides.primary_foreground orelse base.primary_foreground,
-        .secondary = overrides.secondary orelse base.secondary,
-        .secondary_foreground = overrides.secondary_foreground orelse base.secondary_foreground,
-        .destructive = overrides.destructive orelse base.destructive,
-        .destructive_foreground = overrides.destructive_foreground orelse base.destructive_foreground,
-        .accent = overrides.accent orelse base.accent,
-        .accent_foreground = overrides.accent_foreground orelse base.accent_foreground,
-        .background = overrides.background orelse base.background,
-        .foreground = overrides.foreground orelse base.foreground,
-        .border = overrides.border orelse base.border,
-        .input = overrides.input orelse base.input,
-        .muted = overrides.muted orelse base.muted,
-        .muted_foreground = overrides.muted_foreground orelse base.muted_foreground,
     };
 }
 
@@ -234,20 +186,6 @@ pub fn resolveTheme(
     if (variant == .ghost) {
         result.label_bg = "transparent";
         result.value_bg = "transparent";
-    }
-
-    // Light mode contrast adjustment (keep legacy behavior)
-    if (mode == .light) {
-        if (color_override) |co| {
-            if (hex_util.parseHex(co)) |rgb| {
-                const adjusted = hex_util.ensureLightModeContrast(rgb);
-                var buf: [8]u8 = undefined;
-                const adjusted_hex = adjusted.toHex(&buf);
-                if (value_color_override == null) {
-                    result.value_fg = adjusted_hex;
-                }
-            }
-        }
     }
 
     return result;
@@ -352,17 +290,6 @@ test "resolveDefault light mode" {
 test "high-contrast theme meets AAA" {
     const fail = validatePalette(high_contrast_theme, .aaa_normal);
     try std.testing.expectEqual(null, fail);
-}
-
-test "enterprise theme builder" {
-    const overrides = EnterpriseOverrides{
-        .primary = "#0052cc",
-        .primary_foreground = "#fff",
-    };
-    const enterprise = buildEnterpriseTheme(dark_theme, overrides);
-    try std.testing.expectEqualStrings("#0052cc", enterprise.primary);
-    try std.testing.expectEqualStrings("#fff", enterprise.primary_foreground);
-    try std.testing.expectEqualStrings("#27272a", enterprise.secondary);
 }
 
 test "autoCorrect fixes low contrast" {

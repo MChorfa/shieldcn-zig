@@ -8,6 +8,8 @@ const themes = @import("../render/themes.zig");
 const memo = @import("../db/memo.zig");
 const token_pool = @import("../db/token_pool.zig");
 const hex_util = @import("../util/hex.zig");
+const named = @import("../render/colors.zig");
+const fetch = @import("../providers/fetch.zig");
 const contrast = @import("../util/contrast.zig");
 const audit = @import("../util/audit.zig");
 const providers = @import("providers.zig");
@@ -24,7 +26,6 @@ const icon_resolver = @import("../icons/resolver.zig");
 /// returns, writing from a shallower stack frame. Responses use a
 /// dynamic body path so PNG and badge-group payloads are handled
 /// without a fixed contiguous buffer.
-
 /// Parse the max dimension from an SVG viewBox string like "0 0 100 100" or "0 1 100 97.53".
 /// Returns 24.0 if parsing fails (matching inline icon default).
 fn parseViewBoxSize(view_box: ?[]const u8) f32 {
@@ -46,7 +47,8 @@ pub const Server = struct {
     io: std.Io,
     server_fd: i32,
     memo_store: memo.MemoStore,
-    token_pool: token_pool.TokenPool,
+    github_tokens: token_pool.TokenPool,
+    gitlab_tokens: token_pool.TokenPool,
     /// When true, all network providers (github, gitlab, npm) return "offline"
     /// badges immediately without attempting any HTTP egress. Static badges,
     /// memo, and group providers remain fully functional.
@@ -84,19 +86,23 @@ pub const Server = struct {
             return error.ListenFailed;
         }
 
+        fetch.init(allocator);
         return .{
             .allocator = allocator,
             .io = io,
             .server_fd = sock_fd,
             .memo_store = memo.MemoStore.init(allocator),
-            .token_pool = token_pool.TokenPool.init(allocator),
+            .github_tokens = token_pool.TokenPool.init(allocator),
+            .gitlab_tokens = token_pool.TokenPool.init(allocator),
         };
     }
 
     pub fn deinit(self: *Server) void {
         _ = std.c.close(self.server_fd);
         self.memo_store.deinit();
-        self.token_pool.deinit();
+        self.github_tokens.deinit();
+        self.gitlab_tokens.deinit();
+        fetch.deinit();
     }
 
     pub fn listen(self: *Server) !void {
@@ -125,12 +131,7 @@ pub const Server = struct {
 
     fn handleClient(self: *Server, client_fd: i32) !void {
         var read_buf: [4096]u8 = undefined;
-        const bytes_read = std.c.recv(client_fd, &read_buf, read_buf.len, 0);
-        if (bytes_read <= 0) {
-            return error.ReadFailed;
-        }
-
-        const request = read_buf[0..@intCast(bytes_read)];
+        const request = try readRequest(client_fd, &read_buf);
 
         // Audit bookkeeping — store the record in a global; the listen
         // loop calls audit.flushPending(io) after handleClient returns.
@@ -169,9 +170,8 @@ pub const Server = struct {
 
         if (std.mem.eql(u8, method, "PUT")) {
             if (std.mem.startsWith(u8, raw_path, "/memo/")) {
-                const key_start = "/memo/".len;
-                const key_end = std.mem.indexOfScalar(u8, raw_path[key_start..], '.') orelse raw_path.len;
-                const key = raw_path[key_start..key_end];
+                const name = raw_path["/memo/".len..];
+                const key = name[0 .. std.mem.indexOfAny(u8, name, ".?") orelse name.len];
 
                 var body_it = std.mem.splitSequence(u8, request, "\r\n\r\n");
                 _ = body_it.next();
@@ -246,7 +246,8 @@ pub const Server = struct {
             .allocator = self.allocator,
             .io = self.io,
             .memo_store = &self.memo_store,
-            .token_pool = &self.token_pool,
+            .github_tokens = &self.github_tokens,
+            .gitlab_tokens = &self.gitlab_tokens,
             .offline = self.offline,
         }, route);
         defer if (badge_data) |*bd| bd.deinit();
@@ -265,50 +266,45 @@ pub const Server = struct {
         const wcag3 = isWcag3(route.query.wcag);
 
         // Effective color: ?color= query param takes precedence over path color.
-        const effective_color = route.query.color orelse resolved.color;
+        var hex_buf: [7]u8 = undefined;
+        const surface_hex: ?[]const u8 = if (route.query.color orelse resolved.color) |c| named.resolve(c, wcag3, &hex_buf) else null;
 
-        // For branded variant, the effective color IS the brand color — resolve
-        // named colors to hex and pass to resolveTheme for the entire badge.
-        const branded_color: ?[]const u8 = blk: {
-            if (route.query.variant != .branded) break :blk route.query.color;
-            if (effective_color) |c| {
-                if (resolveColorHex(c, wcag3)) |hex| break :blk hex;
-            }
-            break :blk route.query.color;
-        };
+        var colors = themes.resolveTheme(route.query.variant, route.query.mode, route.query.theme, surface_hex, null, route.query.value_color);
 
-        var colors = themes.resolveTheme(route.query.variant, route.query.mode, route.query.theme, branded_color, route.query.label_color, route.query.value_color);
-
-        // Apply path color as the badge surface for standard variants.
-        // Upstream shieldcn renders a single-surface badge by default: the path
-        // color becomes the whole badge background, not just the value half.
-        // Split mode is opt-in via `?split=true`.
-        // branded: entire badge is the brand color (handled by resolveTheme).
-        // destructive: always red, ignore path color.
+        // Apply the color to the whole badge, as upstream does. `split=true` keeps two halves.
+        // branded already used it, destructive is always red, and outline and ghost have
+        // no surface to fill, so there it colors the border or the message.
+        // labelColor paints the label's half, so it implies two halves.
+        const split = route.query.split or route.query.label_color != null;
+        const no_surface = !split and (route.query.variant == .outline or route.query.variant == .ghost);
         if (route.query.variant != .branded and route.query.variant != .destructive) {
-            if (effective_color) |c| {
-                if (resolveColorHex(c, wcag3)) |hex| {
-                    colors.label_bg = hex;
+            if (surface_hex) |hex| {
+                if (no_surface) {
+                    if (route.query.variant == .outline) colors.border = hex;
+                    if (route.query.variant == .ghost and route.query.value_color == null) colors.value_fg = hex;
+                } else {
+                    colors.label_bg = if (split) "#27272a" else hex;
                     colors.value_bg = hex;
-                    // Auto-select value text color (white/dark) for contrast.
-                    // In WCAG 3.0 mode, use APCA-based selection.
-                    if (route.query.value_color == null) {
-                        if (hex_util.parseHex(hex)) |rgb| {
-                            colors.value_fg = if (wcag3)
-                                contrast.autoForegroundApca(rgb)
-                            else
-                                contrast.autoForeground(rgb);
-                            colors.label_fg = colors.value_fg;
-                        }
+                    if (hex_util.parseHex(hex)) |rgb| {
+                        colors.label_fg = if (wcag3) contrast.autoForegroundApca(rgb) else contrast.autoForeground(rgb);
+                        if (route.query.value_color == null) colors.value_fg = colors.label_fg;
                     }
                 }
-            } else if (route.query.split) {
+            } else if (split) {
                 // Split mode without a path color: label bg = secondary, value bg = border.
                 colors.label_bg = "#27272a";
                 colors.value_bg = "#3f3f46";
                 colors.label_fg = "#fafafa";
                 colors.value_fg = "#fafafa";
             }
+        }
+
+        var label_text = route.query.label_text_color;
+        if (route.query.label_color) |hex| {
+            colors.label_bg = hex;
+            if (label_text == null) if (hex_util.parseHex(hex)) |rgb| {
+                label_text = contrast.autoForeground(rgb);
+            };
         }
 
         const preset = types.getSizePreset(route.query.size);
@@ -384,11 +380,11 @@ pub const Server = struct {
             .size = route.query.size,
             .mode = route.query.mode,
             .font = route.query.font,
-            .split = route.query.split,
+            .split = split,
             .status_dot = route.query.status_dot,
             .status_color = null,
             .value_color = route.query.value_color,
-            .label_text_color = route.query.label_text_color,
+            .label_text_color = label_text,
             .label_opacity = route.query.label_opacity,
             .height = route.query.height orelse preset.height,
             .font_size = route.query.font_size orelse preset.font_size,
@@ -400,7 +396,7 @@ pub const Server = struct {
             .brand_color = route.query.color,
             .gradient = route.query.gradient,
             .icon = icon_path,
-            .icon_fill = null,
+            .icon_fill = route.query.logo_color,
             .icon_fill_opacity = if (icon_path != null or icon_paths != null) 0.85 else null,
             .icon_paths = icon_paths,
             .icon_viewbox_size = icon_viewbox_size,
@@ -423,7 +419,12 @@ pub const Server = struct {
             defer self.allocator.free(png_body);
             respond(client_fd, 200, "image/png", png_body);
         } else {
-            const json_body = std.fmt.allocPrint(self.allocator, "{{\"label\":\"{s}\",\"message\":\"{s}\",\"color\":\"{s}\",\"labelColor\":\"{s}\"}}", .{ label, value, colors.value_bg, colors.label_bg }) catch {
+            const json_body = std.fmt.allocPrint(self.allocator, "{f}", .{std.json.fmt(.{
+                .label = label,
+                .message = value,
+                .color = colors.value_bg,
+                .labelColor = colors.label_bg,
+            }, .{})}) catch {
                 audit_status = 500;
                 respondError(self.allocator, client_fd, "error", "json");
                 return;
@@ -532,6 +533,52 @@ fn parseIpv4(host: []const u8) !u32 {
     return result;
 }
 
+/// Read until the headers, and the body they announce, are complete. TCP may deliver a
+/// request in pieces. A silent client is dropped after 5 seconds, because it blocks everyone.
+fn readRequest(fd: i32, buf: []u8) ![]const u8 {
+    const limit: std.c.timeval = .{ .sec = 5, .usec = 0 };
+    _ = std.c.setsockopt(fd, std.c.SOL.SOCKET, std.c.SO.RCVTIMEO, &limit, @sizeOf(std.c.timeval));
+    var used: usize = 0;
+    while (used < buf.len) {
+        const n = std.c.recv(fd, buf[used..].ptr, buf.len - used, 0);
+        if (n <= 0) return error.ReadFailed;
+        used += @intCast(n);
+        const head = std.mem.indexOf(u8, buf[0..used], "\r\n\r\n") orelse continue;
+        if (used >= head + 4 + contentLength(buf[0..head])) return buf[0..used];
+    }
+    return error.RequestTooLarge;
+}
+
+fn contentLength(head: []const u8) usize {
+    var lines = std.mem.splitSequence(u8, head, "\r\n");
+    while (lines.next()) |line| {
+        const name = "content-length:";
+        if (line.len < name.len or !std.ascii.eqlIgnoreCase(line[0..name.len], name)) continue;
+        return std.fmt.parseInt(u32, std.mem.trim(u8, line[name.len..], " \t"), 10) catch 0;
+    }
+    return 0;
+}
+
+/// Ask a running server for /health. Used by `shieldcn health`, for containers with no shell.
+pub fn isHealthy(host: []const u8, port: u16) bool {
+    const fd = std.c.socket(std.c.AF.INET, std.c.SOCK.STREAM, 0);
+    if (fd < 0) return false;
+    defer _ = std.c.close(fd);
+    const limit: std.c.timeval = .{ .sec = 2, .usec = 0 };
+    _ = std.c.setsockopt(fd, std.c.SOL.SOCKET, std.c.SO.RCVTIMEO, &limit, @sizeOf(std.c.timeval));
+    const addr: std.c.sockaddr.in = .{
+        .family = std.c.AF.INET,
+        .port = std.mem.nativeToBig(u16, port),
+        .addr = std.mem.nativeToBig(u32, parseIpv4(host) catch return false),
+    };
+    if (std.c.connect(fd, @ptrCast(&addr), @sizeOf(std.c.sockaddr.in)) != 0) return false;
+    const ask = "GET /health HTTP/1.1\r\n\r\n";
+    if (std.c.send(fd, ask, ask.len, 0) != ask.len) return false;
+    var buf: [256]u8 = undefined;
+    const n = std.c.recv(fd, &buf, buf.len, 0);
+    return n > 0 and std.mem.startsWith(u8, buf[0..@intCast(n)], "HTTP/1.1 200 ");
+}
+
 /// Send an HTTP response with a dynamic-length body. Header is formatted
 /// into a stack buffer; header and body are sent in two write(2) calls so
 /// arbitrarily large bodies (PNG, badge groups) are supported without a
@@ -587,49 +634,4 @@ fn eqlIgnoreCase(a: []const u8, b: []const u8) bool {
         if (std.ascii.toLower(ca) != std.ascii.toLower(cb)) return false;
     }
     return true;
-}
-
-/// Resolve a color name (or hex) to a hex string.
-/// Uses shadcn/tailwind token values matching upstream shieldcn.
-/// When `wcag3` is true, returns darker shade-800 variants that meet
-/// WCAG 3.0 APCA |Lc| >= 60 for non-body text with white foreground.
-/// Returns null if the name is unrecognized and not a valid hex.
-fn resolveColorHex(name: []const u8, wcag3: bool) ?[]const u8 {
-    const Named = struct { n: []const u8, h600: []const u8, h800: []const u8 };
-    const map = [_]Named{
-        .{ .n = "brightgreen", .h600 = "#4c1", .h800 = "#166534" },
-        .{ .n = "green", .h600 = "#16a34a", .h800 = "#166534" },
-        .{ .n = "success", .h600 = "#16a34a", .h800 = "#166534" },
-        .{ .n = "yellow", .h600 = "#d97706", .h800 = "#92400e" },
-        .{ .n = "yellowgreen", .h600 = "#a3e635", .h800 = "#92400e" },
-        .{ .n = "orange", .h600 = "#ea580c", .h800 = "#9a3412" },
-        .{ .n = "red", .h600 = "#dc2626", .h800 = "#991b1b" },
-        .{ .n = "critical", .h600 = "#dc2626", .h800 = "#991b1b" },
-        .{ .n = "blue", .h600 = "#2563eb", .h800 = "#1e40af" },
-        .{ .n = "informational", .h600 = "#2563eb", .h800 = "#1e40af" },
-        .{ .n = "purple", .h600 = "#9333ea", .h800 = "#6b21a8" },
-        .{ .n = "lightgrey", .h600 = "#9ca3af", .h800 = "#1f2937" },
-        .{ .n = "grey", .h600 = "#6b7280", .h800 = "#1f2937" },
-        .{ .n = "gray", .h600 = "#6b7280", .h800 = "#1f2937" },
-        .{ .n = "important", .h600 = "#ea580c", .h800 = "#9a3412" },
-    };
-    for (map) |m| {
-        if (std.mem.eql(u8, m.n, name)) return if (wcag3) m.h800 else m.h600;
-    }
-    // Treat as hex if it starts with '#' or is 3/6 hex digits.
-    if (name.len > 0 and name[0] == '#') return name;
-    if (name.len == 3 or name.len == 6) {
-        for (name) |c| {
-            switch (c) {
-                '0'...'9', 'a'...'f', 'A'...'F' => {},
-                else => return null,
-            }
-        }
-        // Bare hex without '#' — prepend '#' so SVG fill attribute works.
-        const HexBuf = struct { var buf: [8]u8 = .{ '#', 0, 0, 0, 0, 0, 0, 0 }; };
-        HexBuf.buf[0] = '#';
-        @memcpy(HexBuf.buf[1 .. 1 + name.len], name);
-        return HexBuf.buf[0 .. 1 + name.len];
-    }
-    return null;
 }

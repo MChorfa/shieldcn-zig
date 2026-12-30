@@ -3,6 +3,7 @@ const types = @import("../core/types.zig");
 const router = @import("router.zig");
 const memo = @import("../db/memo.zig");
 const token_pool = @import("../db/token_pool.zig");
+const egress = @import("../net/egress.zig");
 const static_provider = @import("../providers/static.zig");
 const npm = @import("../providers/npm.zig");
 const github = @import("../providers/github.zig");
@@ -15,7 +16,8 @@ pub const Context = struct {
     allocator: std.mem.Allocator,
     io: std.Io,
     memo_store: *memo.MemoStore,
-    token_pool: *token_pool.TokenPool,
+    github_tokens: *token_pool.TokenPool,
+    gitlab_tokens: *token_pool.TokenPool,
     /// When true, network providers return "offline" badges immediately.
     offline: bool = false,
 };
@@ -56,6 +58,9 @@ pub fn resolveBadge(ctx: Context, route: router.Route) ResolveError!?types.Badge
         if (route.segments.len < 2) return .{ .label = "npm", .value = "invalid path" };
         const metric = if (route.segments.len >= 3) route.segments[1] else "version";
         const pkg = route.segments[route.segments.len - 1];
+        for ([_]?[]const u8{ route.query.tag, route.query.period }) |q| {
+            if (q) |v| if (!egress.isPlainName(v)) return .{ .label = "npm", .value = "invalid path" };
+        }
 
         if (std.mem.eql(u8, metric, "version") or std.mem.eql(u8, metric, "v")) {
             return npm.getNpmVersion(ctx.allocator, pkg, route.query.tag, ctx.io) catch null;
@@ -74,7 +79,8 @@ pub fn resolveBadge(ctx: Context, route: router.Route) ResolveError!?types.Badge
         const metric = route.segments[1];
         const owner = route.segments[2];
         const repo = route.segments[3];
-        const token = if (ctx.token_pool.next()) |t| t.value else null;
+        for (route.segments[2..]) |s| if (!egress.isPlainName(s)) return .{ .label = route.provider, .value = "invalid path" };
+        const token = if (ctx.github_tokens.next()) |t| t.value else null;
 
         var result: ?types.BadgeData = null;
         if (std.mem.eql(u8, metric, "stars")) {
@@ -101,7 +107,8 @@ pub fn resolveBadge(ctx: Context, route: router.Route) ResolveError!?types.Badge
         const metric = route.segments[1];
         const owner = route.segments[2];
         const repo = route.segments[3];
-        const token = if (ctx.token_pool.next()) |t| t.value else null;
+        for (route.segments[2..]) |s| if (!egress.isPlainName(s)) return .{ .label = route.provider, .value = "invalid path" };
+        const token = if (ctx.gitlab_tokens.next()) |t| t.value else null;
 
         var result: ?types.BadgeData = null;
         if (std.mem.eql(u8, metric, "stars")) {

@@ -53,20 +53,23 @@ fn computeLayout(config: types.BadgeConfig) Layout {
 
     // Use glyph-based width measurement for accurate layout matching
     // the vectorized text output. Falls back to estimate for non-ASCII.
-    const label_w = measureGlyphWidth(config.label, fs);
-    const value_w = measureGlyphWidth(config.value, fs);
+    const font = glyphs.forFont(config.font);
+    const label_w = measureGlyphWidth(font, config.label, fs);
+    const value_w = measureGlyphWidth(font, config.value, fs);
 
-    const has_icon = config.icon != null;
+    const has_icon = config.icon != null or config.icon_paths != null;
     const icon_block_w: f32 = if (has_icon) @as(f32, @floatFromInt(icon_sz)) + @as(f32, @floatFromInt(gap)) else 0;
+
+    const dot_block_w: f32 = if (config.status_dot) dotRadius(fs) * 2 + @as(f32, @floatFromInt(gap)) else 0;
 
     const label_content_w = label_w;
     const value_content_w = value_w;
 
     const left_padding: f32 = @floatFromInt(pad_x);
-    const mid_gap: f32 = @floatFromInt(label_gap);
+    const mid_gap: f32 = if (config.label.len == 0) 0 else @floatFromInt(label_gap);
     const right_padding: f32 = @floatFromInt(pad_x);
 
-    const label_section_w = left_padding + icon_block_w + label_content_w + mid_gap / 2;
+    const label_section_w = left_padding + dot_block_w + icon_block_w + label_content_w + mid_gap / 2;
     const value_section_w = mid_gap / 2 + value_content_w + right_padding;
 
     const total_w = label_section_w + value_section_w;
@@ -89,6 +92,10 @@ fn computeLayout(config: types.BadgeConfig) Layout {
         .icon_block_w = icon_block_w,
         .has_icon = has_icon,
     };
+}
+
+fn dotRadius(font_size: u32) f32 {
+    return @as(f32, @floatFromInt(font_size)) * 0.25;
 }
 
 /// Total badge width in SVG user units (float).
@@ -118,6 +125,7 @@ pub fn badgeHeight(config: types.BadgeConfig) u32 {
 pub fn renderGlyphText(
     list: *std.ArrayList(u8),
     allocator: std.mem.Allocator,
+    font: *const glyphs.Font,
     text: []const u8,
     x: f32,
     y: f32,
@@ -125,7 +133,7 @@ pub fn renderGlyphText(
     fill: []const u8,
     opacity: ?f32,
 ) !void {
-    const scale = @as(f32, @floatFromInt(font_size)) / @as(f32, @floatFromInt(glyphs.units_per_em));
+    const scale = @as(f32, @floatFromInt(font_size)) / @as(f32, @floatFromInt(font.units_per_em));
     var pen_x = x;
 
     // Upstream emits a bare <g> with no attributes; fill/opacity live on each <path>.
@@ -140,7 +148,7 @@ pub fn renderGlyphText(
     }
 
     for (text) |c| {
-        const glyph = glyphs.getGlyph(c) orelse {
+        const glyph = font.get(c) orelse {
             // Unknown char: use space advance
             pen_x += @as(f32, @floatFromInt(font_size)) * 0.3;
             continue;
@@ -151,13 +159,13 @@ pub fn renderGlyphText(
             if (op_str.len > 0) {
                 try list.print(
                     allocator,
-                    "<path fill=\"{s}\" fill-opacity=\"{s}\" d=\"{s}\" transform=\"translate({d:.1},{d:.1}) scale({d:.4})\"/>",
+                    "<path fill=\"{s}\" fill-opacity=\"{s}\" d=\"{s}\" transform=\"translate({d:.1},{d:.1}) scale({d:.5})\"/>",
                     .{ fill, op_str, glyph.path, pen_x, y, scale },
                 );
             } else {
                 try list.print(
                     allocator,
-                    "<path fill=\"{s}\" d=\"{s}\" transform=\"translate({d:.1},{d:.1}) scale({d:.4})\"/>",
+                    "<path fill=\"{s}\" d=\"{s}\" transform=\"translate({d:.1},{d:.1}) scale({d:.5})\"/>",
                     .{ fill, glyph.path, pen_x, y, scale },
                 );
             }
@@ -169,13 +177,11 @@ pub fn renderGlyphText(
 }
 
 /// Measure the width of a text string using glyph advance widths.
-/// This replaces the heuristic estimateWidth for more accurate layout
-/// when using vectorized text.
-pub fn measureGlyphWidth(text: []const u8, font_size: u32) f32 {
-    const scale = @as(f32, @floatFromInt(font_size)) / @as(f32, @floatFromInt(glyphs.units_per_em));
+pub fn measureGlyphWidth(font: *const glyphs.Font, text: []const u8, font_size: u32) f32 {
+    const scale = @as(f32, @floatFromInt(font_size)) / @as(f32, @floatFromInt(font.units_per_em));
     var width: f32 = 0;
     for (text) |c| {
-        const glyph = glyphs.getGlyph(c) orelse {
+        const glyph = font.get(c) orelse {
             width += @as(f32, @floatFromInt(font_size)) * 0.3;
             continue;
         };
@@ -186,8 +192,8 @@ pub fn measureGlyphWidth(text: []const u8, font_size: u32) f32 {
 
 /// Compute the text baseline Y position for vertically centered text.
 /// Uses the font's baseline offset ratio for accurate centering.
-pub fn computeBaselineY(height: u32, font_size: u32) f32 {
-    return @as(f32, @floatFromInt(height)) / 2 + @as(f32, @floatFromInt(font_size)) * glyphs.baseline_offset_ratio;
+pub fn computeBaselineY(font: *const glyphs.Font, height: u32, font_size: u32) f32 {
+    return @as(f32, @floatFromInt(height)) / 2 + @as(f32, @floatFromInt(font_size)) * font.baselineRatio();
 }
 
 // ------------------------------------------------------------------
@@ -231,10 +237,25 @@ pub fn renderBadgeInner(
             "<clipPath id=\"satori_cp-id{s}\"><path d=\"M{d:.0} 0H{d:.0}A{d:.0} {d:.0} 0 0 1 {d:.0} {d:.0}V{d:.0}A{d:.0} {d:.0} 0 0 1 {d:.0} {d:.0}H{d:.0}A{d:.0} {d:.0} 0 0 1 0 {d:.0}V{d:.0}A{d:.0} {d:.0} 0 0 1 {d:.0} 0\"/></clipPath>",
             .{
                 id_suffix,
-                r, wr, r, r, w, r,
-                hr, r, r, wr, h,
-                r, r, r, hr,
-                r, r, r, r,
+                r,
+                wr,
+                r,
+                r,
+                w,
+                r,
+                hr,
+                r,
+                r,
+                wr,
+                h,
+                r,
+                r,
+                r,
+                hr,
+                r,
+                r,
+                r,
+                r,
             },
         );
         // mask element covering the full badge area.
@@ -273,10 +294,25 @@ pub fn renderBadgeInner(
             "<defs><clipPath id=\"satori_bc-id{s}\"><path d=\"M{d:.0} 0H{d:.0}A{d:.0} {d:.0} 0 0 1 {d:.0} {d:.0}V{d:.0}A{d:.0} {d:.0} 0 0 1 {d:.0} {d:.0}H{d:.0}A{d:.0} {d:.0} 0 0 1 0 {d:.0}V{d:.0}A{d:.0} {d:.0} 0 0 1 {d:.0} 0\"/></clipPath></defs>",
             .{
                 id_suffix,
-                r, wr, r, r, w, r,
-                hr, r, r, wr, h,
-                r, r, r, hr,
-                r, r, r, r,
+                r,
+                wr,
+                r,
+                r,
+                w,
+                r,
+                hr,
+                r,
+                r,
+                wr,
+                h,
+                r,
+                r,
+                r,
+                hr,
+                r,
+                r,
+                r,
+                r,
             },
         );
         // Stroke path: inset by 1.8px, with clip-path.
@@ -285,13 +321,31 @@ pub fn renderBadgeInner(
             "<path fill=\"none\" stroke=\"{s}\" stroke-width=\"2\" d=\"M{d:.1} {d:.1}A{d:.0} {d:.0} 0 0 1 {d:.0} 0H{d:.0}A{d:.0} {d:.0} 0 0 1 {d:.0} {d:.0}V{d:.0}A{d:.0} {d:.0} 0 0 1 {d:.0} {d:.0}H{d:.0}A{d:.0} {d:.0} 0 0 1 0 {d:.0}V{d:.0}A{d:.0} {d:.0} 0 0 1 {d:.1} {d:.1}\" clip-path=\"url(#satori_bc-id{s})\"/>",
             .{
                 colors.border orelse "#3f3f46",
-                inset, inset,
-                r, r, r,
-                wr, r, r, w, r,
-                hr, r, r, wr, h,
-                r, r, r, hr,
-                r, r, r,
-                inset, inset, id_suffix,
+                inset,
+                inset,
+                r,
+                r,
+                r,
+                wr,
+                r,
+                r,
+                w,
+                r,
+                hr,
+                r,
+                r,
+                wr,
+                h,
+                r,
+                r,
+                r,
+                hr,
+                r,
+                r,
+                r,
+                inset,
+                inset,
+                id_suffix,
             },
         );
     } else if (config.style == .ghost) {
@@ -309,21 +363,21 @@ pub fn renderBadgeInner(
             "<path fill=\"{s}\" d=\"M{d:.0} 0H{d:.0}A{d:.0} {d:.0} 0 0 1 {d:.0} {d:.0}V{d:.0}A{d:.0} {d:.0} 0 0 1 {d:.0} {d:.0}H{d:.0}A{d:.0} {d:.0} 0 0 1 0 {d:.0}V{d:.0}A{d:.0} {d:.0} 0 0 1 {d:.0} 0\"",
             .{
                 colors.label_bg,
-                r,    // M r
-                wr,   // H (W-r)
+                r, // M r
+                wr, // H (W-r)
                 r, r, // A r r
-                w,    // W
-                r,    // r
-                hr,   // V (H-r)
+                w, // W
+                r, // r
+                hr, // V (H-r)
                 r, r, // A r r
-                wr,   // (W-r)
-                h,    // H
-                r,    // H r
+                wr, // (W-r)
+                h, // H
+                r, // H r
                 r, r, // A r r
-                hr,   // 0 (H-r)
-                r,    // V r
+                hr, // 0 (H-r)
+                r, // V r
                 r, r, // A r r
-                r,    // r
+                r, // r
             },
         );
         if (colors.border) |b| {
@@ -336,7 +390,7 @@ pub fn renderBadgeInner(
     var current_x = L.left_padding;
     if (config.status_dot) {
         const dot_color = config.status_color orelse "#22c55e";
-        const dot_r = @as(f32, @floatFromInt(L.fs)) * 0.25;
+        const dot_r = dotRadius(L.fs);
         const dot_cy = L.total_h / 2;
         try list.print(
             allocator,
@@ -399,12 +453,13 @@ pub fn renderBadgeInner(
     };
     // Baseline position: vertically center the text using actual font metrics.
     // baseline_y = badge_center + font_size * (ascent - descent) / (2 * upem)
-    const baseline_y = L.total_h / 2 + @as(f32, @floatFromInt(L.fs)) * glyphs.baseline_offset_ratio;
+    const font = glyphs.forFont(config.font);
+    const baseline_y = computeBaselineY(font, L.h, L.fs);
     // Non-split mode wraps label text in <g>; split mode's <g> already open above.
     if (!config.split) {
         try list.appendSlice(allocator, "<g>");
     }
-    try renderGlyphText(&list, allocator, config.label, current_x, baseline_y, L.fs, label_fg, config.label_opacity);
+    try renderGlyphText(&list, allocator, font, config.label, current_x, baseline_y, L.fs, label_fg, config.label_opacity);
     if (!config.split) {
         try list.appendSlice(allocator, "</g>");
     } else {
@@ -433,7 +488,7 @@ pub fn renderBadgeInner(
     } else {
         try list.appendSlice(allocator, "<g>");
     }
-    try renderGlyphText(&list, allocator, config.value, value_x, baseline_y, L.fs, value_fg, null);
+    try renderGlyphText(&list, allocator, font, config.value, value_x, baseline_y, L.fs, value_fg, null);
     // Close value group (both split and non-split).
     try list.appendSlice(allocator, "</g>");
 

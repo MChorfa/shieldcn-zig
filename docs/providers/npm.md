@@ -58,7 +58,7 @@ curl http://localhost:5335/npm/license/react.svg
 | `variant`    | `default`, `secondary`, `outline`, `ghost`, `destructive`, `branded` | `default`     |
 | `size`       | `xs`, `sm`, `default`, `lg`                              | `sm`          |
 | `mode`       | `dark`, `light`                                          | `dark`        |
-| `theme`      | `dark`, `light`, `high-contrast`, `enterprise`, `custom` | `dark`        |
+| `theme`      | `dark`, `light`, `high-contrast` | `dark`        |
 | `color`      | named color or `#hex`                                    | from path     |
 | `labelColor` | named color or `#hex`                                    | theme         |
 | `valueColor` | named color or `#hex`                                    | auto-contrast |

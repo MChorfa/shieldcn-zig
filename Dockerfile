@@ -1,14 +1,19 @@
 # ── Stage 1: Builder ──────────────────────────────────────────────
 FROM alpine:3.20 AS builder
-RUN apk add --no-cache zig build-base freetype-dev sqlite-dev
+# Alpine 3.20 packages Zig 0.12, and this project needs 0.16.
+ARG ZIG_VERSION=0.16.0
+RUN apk add --no-cache curl tar xz && \
+    curl -fsSL "https://ziglang.org/download/${ZIG_VERSION}/zig-$(uname -m)-linux-${ZIG_VERSION}.tar.xz" | tar -xJ -C /opt && \
+    ln -s /opt/zig-*/zig /usr/local/bin/zig
 
 WORKDIR /src
 COPY . .
-RUN zig build -Doptimize=ReleaseFast -Dtarget=x86_64-linux-musl
+RUN zig build --system zig-pkg -Doptimize=ReleaseFast "-Dtarget=$(uname -m)-linux-musl"
 
 # ── Stage 2: Hardened runtime ───────────────────────────────────
 FROM scratch
 COPY --from=builder /src/zig-out/bin/shieldcn /shieldcn
+# License texts for the embedded fonts.
 COPY --from=builder /src/fonts /fonts
 
 # No shell, no package manager, non-root

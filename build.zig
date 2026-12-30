@@ -43,6 +43,8 @@ pub fn build(b: *std.Build) void {
     const unit_tests = b.addTest(.{
         .name = "unit-tests",
         .root_module = test_mod,
+        // Zig 0.16.0's own x86_64 backend crashes while compiling these tests in Debug mode.
+        .use_llvm = true,
     });
 
     const run_unit_tests = b.addRunArtifact(unit_tests);
@@ -56,10 +58,6 @@ pub fn build(b: *std.Build) void {
     });
     const check_step = b.step("check", "Check compilation");
     check_step.dependOn(&check_exe.step);
-
-    // ── Fuzz target placeholder ───────────────────
-    const fuzz_step = b.step("fuzz", "Run fuzz tests (placeholder)");
-    _ = fuzz_step;
 
     // ── Dagger CI Module ─────────────────────────
     const dagger_sdk = b.dependency("dagger_sdk", .{

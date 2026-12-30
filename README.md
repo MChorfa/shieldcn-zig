@@ -4,10 +4,10 @@
 
 Draws README badges as SVG, PNG or JSON on your own machine, so a page view never calls a badge service.
 
-[![unit tests: 84 passed](docs/readme/unit-tests.svg)](#what-is-checked)
+[![unit tests: 87 passed](docs/readme/unit-tests.svg)](#what-is-checked)
 [![requests: 100 passed](docs/readme/requests.svg)](#what-is-checked)
 
-**Stage: experiment.** Routes follow shieldcn. Some query parameters are accepted and ignored; see the limits.
+**Stage: experiment.** Routes follow shieldcn. Live provider badges have no automated test yet.
 
 **Use it when**
 
@@ -17,7 +17,7 @@ Draws README badges as SVG, PNG or JSON on your own machine, so a page view neve
 **Look elsewhere when**
 
 - You want badges without running anything. Use shields.io or shieldcn.dev.
-- You need an exact visual match with shieldcn. The font differs.
+- You need an exact visual match with shieldcn, which draws text slightly differently.
 
 ## Start
 
@@ -90,27 +90,26 @@ You see `"label":"deploy","message":"blue"`.
 
 | Claim | How | Last result |
 | --- | --- | --- |
-| The unit tests pass, including the contrast check for each `wcag=3` color. | tested: `zig build test --system zig-pkg -Doptimize=ReleaseSafe --summary all` | 84 passed |
+| The unit tests pass. They cover contrast, text in PNGs, hostile colors and the host list. | tested: `zig build test --system zig-pkg -Doptimize=ReleaseSafe --summary all` | 87 passed |
 | One server answers 100 badge requests in a row without stopping. | tested: `for i in $(seq 100); do curl -sf -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:5335/badge/n-$i-green.svg; done \| sort \| uniq -c` | 100 passed |
 
 ## Known limits
 
-- GitHub and GitLab badges call their APIs without a token, because nothing loads one. Anonymous rate limits apply.
-- Nothing is cached. `src/cache/lru.zig` exists but the server does not use it.
-- A hyphen in a static badge's message moves text into the label: `version-1.0-rc1-blue` reads as `version-1.0` and `rc1`.
-- `font` has no effect, and `theme=enterprise` and `theme=custom` look the same as `dark`.
-- `dagger call test` compiles the code but does not run the unit tests.
-- The release workflow signs images with cosign but makes no SLSA provenance. That step was removed.
-- On x86_64 Linux, Zig 0.16.0 crashed while compiling the unit tests in Debug mode. Use `-Doptimize=ReleaseSafe`.
-- The server handles one request at a time and has no TLS. Put a proxy in front of it.
+- Live GitHub, GitLab and npm badges are not covered by the tests. Token handling was tried against a local server only.
+- The server handles one request at a time, with no TLS or login. A provider that never answers blocks everyone.
+- Text outside printable ASCII, such as accented letters, leaves a gap.
+- `gradient` is ignored.
+- Releases are signed with cosign in the workflow but carry no SLSA provenance.
+- The `Dockerfile` and the Dagger `test` function were changed and have not been run since.
 
 ## Where next
 
 - [Every route and query parameter](docs/reference.md)
+- [What protects what, and which test shows it](docs/traceability.md)
 - [Live GitHub numbers](docs/providers/github.md)
 - [Live npm versions and downloads](docs/providers/npm.md)
 - [The original shieldcn this follows](https://github.com/jal-co/shieldcn)
 
 ## Owner and license
 
-MChorfa. Open an issue on GitHub. License: [MIT](LICENSE).
+MChorfa. Open an issue on GitHub. License: [MIT. The embedded fonts are under the SIL Open Font License, see fonts/](LICENSE).
