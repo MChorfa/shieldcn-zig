@@ -57,9 +57,27 @@ pub fn elapsedUs(start_ns: i128) u64 {
 
 var pending: ?AuditRecord = null;
 
+/// Owned copies of the request strings. The caller's slices point into
+/// handleClient's stack buffer, which is dead by the time flushPending runs.
+/// Sized to that 4096-byte read buffer, so a path is never cut.
+var method_buf: [4096]u8 = undefined;
+var path_buf: [4096]u8 = undefined;
+
+fn copyInto(buf: []u8, s: []const u8) []const u8 {
+    const n = @min(buf.len, s.len);
+    @memcpy(buf[0..n], s[0..n]);
+    return buf[0..n];
+}
+
 /// Store an audit record to be flushed later by flushPending().
+/// `provider` and `format` are dropped: the route that owns them is already
+/// freed when this runs, and flushPending does not print them.
 pub fn storePending(rec: AuditRecord) void {
     pending = rec;
+    pending.?.method = copyInto(&method_buf, rec.method);
+    pending.?.path = copyInto(&path_buf, rec.path);
+    pending.?.provider = "";
+    pending.?.format = "";
 }
 
 /// Flush the pending audit record (if any) to stderr.
@@ -169,6 +187,15 @@ test "formatRecord escapes special chars" {
 
     try std.testing.expect(std.mem.indexOf(u8, line, "\\\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, line, "\\\\") != null);
+}
+
+test "storePending outlives the caller's buffer" {
+    var buf = "GET /badge/a-b-green.svg".*;
+    storePending(.{ .method = buf[0..3], .path = buf[4..] });
+    @memset(&buf, 'x');
+    defer pending = null;
+    try std.testing.expectEqualStrings("GET", pending.?.method);
+    try std.testing.expectEqualStrings("/badge/a-b-green.svg", pending.?.path);
 }
 
 test "elapsedUs is non-negative" {
