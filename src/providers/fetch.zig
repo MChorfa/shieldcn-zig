@@ -189,6 +189,11 @@ fn getOrFail(arena: std.mem.Allocator, url: []const u8, token: ?[]const u8, io: 
     var response = try req.receiveHead(&redirect_buffer);
     const status = response.head.status;
     if (status.class() != .success) return .{ .status = status, .body = "" };
+    // With neither a length nor chunks, a body cut short looks complete, and std lets TLS
+    // end without a close notice. It would be cached. The four hosts always send one.
+    if (response.head.transfer_encoding == .none and response.head.content_length == null) {
+        return error.UndelimitedBody;
+    }
 
     const window: []u8 = switch (response.head.content_encoding) {
         .identity => &.{},

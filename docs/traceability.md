@@ -19,7 +19,9 @@ zig build test --system zig-pkg -Doptimize=ReleaseSafe --summary all
 | A request in several packets is cut short | It is read until the announced body is complete, up to 4 KB | `src/server/socket.zig` | `a request split over several packets is read whole` |
 | A silent or slow provider blocks everyone | It gets 5 seconds, then a pause | `src/providers/fetch.zig` | `a provider that never answers is cut off at the deadline`, `a body that trickles in is cut off at the deadline` |
 | A provider sends too much | An answer over 4 MB is refused, also after decompression | `src/providers/fetch.zig` | `a body over 4 MB is refused`, `a small gzip answer that expands past the limit is refused` |
-| Half an answer is shown and cached | A connection that ends too early is an error, and the badge says `unavailable` | `src/providers/fetch.zig` | `a connection dropped in the middle of the body is an error`, `the badge route shows unavailable when the fetch fails` |
+| Half an answer is shown and cached | A connection that ends too early is an error, and so is an answer that does not say where it ends | `src/providers/fetch.zig` | `a body with neither a length nor chunks is refused`, `a connection dropped in the middle of the body is an error`, `the badge route shows unavailable when the fetch fails` |
+| A provider's answer has an unexpected shape | It is read through checks, and the badge says `unavailable` | `src/providers/json.zig` | `an npm answer of the wrong shape is no badge` |
+| Many failures at once upset the pause | They count as one, and the pause grows from 15 seconds to 5 minutes | `src/cache/backoff.zig` | `failures that arrive during a pause count once` |
 | Stored memo values exhaust memory | The store takes 1000 keys | `src/db/memo.zig` | `a full store refuses new keys and still updates old ones` |
 | A request forges an audit line | Bytes that are not plain text are printed as `\xNN` | `src/util/audit.zig` | `the printed line escapes control characters and bytes above 0x7E` |
 

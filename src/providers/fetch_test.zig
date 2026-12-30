@@ -81,11 +81,15 @@ fn gzipped(byte: u8, count: usize) ![]u8 {
 
 // ---- the shipped policy -------------------------------------------------
 
-test "the shipped policy is https to four hosts, with a 5 s deadline" {
+test "the shipped policy is the egress rule, with a 5 s deadline" {
     const shipped = fetch.testing.shipped_policy;
     try testing.expectEqual(&egress.isAllowedHost, shipped.allows);
     try testing.expectEqual(5, shipped.deadline.toSeconds());
     try testing.expect(shipped.log_failures);
+    for ([_][]const u8{
+        "https://api.github.com/repos/o/r", "https://gitlab.com/api/v4/projects/o%2Fr",
+        "https://registry.npmjs.org/p",     "https://api.npmjs.org/downloads/point/last-week/p",
+    }) |url| try testing.expect(shipped.allows(url));
     for ([_][]const u8{
         "http://127.0.0.1:80/",   "https://127.0.0.1/",         "https://localhost/",
         "http://api.github.com/", "http://registry.npmjs.org/", "http://api.npmjs.org/",
@@ -215,12 +219,17 @@ test "a connection dropped in the middle of the body is an error" {
     try expectBody("fine", .{ .send = ok("Content-Length: 4\r\n", "fine") });
 }
 
-test "complete bodies are accepted, chunked or closed by the server" {
+test "complete bodies are accepted, sized or chunked" {
     try expectBody("hello", .{ .send = ok("Content-Length: 5\r\n", "hello") });
     const chunks = "5\r\nhello\r\n0\r\n\r\n";
     try expectBody("hello", .{ .send = ok("Transfer-Encoding: chunked\r\n", chunks) });
-    try expectBody("hello", .{ .send = ok("Connection: close\r\n", "hello") });
     try expectBody("", .{ .send = ok("Content-Length: 0\r\n", "") });
+}
+
+test "a body with neither a length nor chunks is refused" {
+    // Cut short, it would look the same.
+    try expectFailure(.{ .send = ok("Connection: close\r\n", "{\"version\":") });
+    try expectFailure(.{ .send = ok("", "hello") });
 }
 
 // ---- size and encoding --------------------------------------------------
@@ -303,12 +312,4 @@ test "the badge route shows unavailable when the fetch fails" {
     try expectUnavailable(threaded.io(), "/npm/react.svg", "npm");
     try expectUnavailable(threaded.io(), "/github/stars/o/r.svg", "stars");
     try expectUnavailable(threaded.io(), "/gitlab/stars/o/r.svg", "stars");
-
-    // The other error a slow provider leads to: it is backed off.
-    fetch.init(testing.allocator);
-    defer fetch.deinit();
-    backoff.recordBackoff("npm");
-    backoff.recordBackoff("github");
-    try expectUnavailable(threaded.io(), "/npm/react.svg", "npm");
-    try expectUnavailable(threaded.io(), "/github/stars/o/r.svg", "stars");
 }

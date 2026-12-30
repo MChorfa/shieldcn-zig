@@ -66,8 +66,8 @@ test "the printed line escapes control characters and bytes above 0x7E" {
     for (line) |c| try std.testing.expect(std.ascii.isPrint(c));
 }
 
-test "elapsedUs is non-negative" {
-    const start = monoNs();
-    const us = elapsedUs(start);
-    try std.testing.expect(us >= 0);
+test "elapsedUs counts microseconds, and none for a start still to come" {
+    const us = elapsedUs(monoNs() - 2 * std.time.ns_per_s);
+    try std.testing.expect(us >= 2 * std.time.us_per_s and us < 3 * std.time.us_per_s);
+    try std.testing.expectEqual(0, elapsedUs(monoNs() + std.time.ns_per_s));
 }

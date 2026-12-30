@@ -58,7 +58,7 @@ claims:
     count: '(\d+) HTTP 200'
     badge: requests
 limits:
-  - "Tests of GitHub, GitLab and npm badges use a local server. The real services were tried by hand, without a token."
+  - "GitHub, GitLab and npm badges are tested with sample answers and a local server. The real services were tried by hand, without a token."
   - "There is no TLS or login. Anyone who can reach the server can store memo values. Put a proxy in front of it."
   - "Text is limited to Western European characters. Others show as `?`."
   - "The release workflow signs images with cosign but makes no SLSA provenance."

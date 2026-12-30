@@ -47,6 +47,13 @@ test "isAllowedHost matches the host, not the text" {
     }) |bad| try std.testing.expect(!isAllowedHost(bad));
 }
 
+test "the list is the four provider hosts" {
+    try std.testing.expectEqual(4, ALLOWED_HOSTS.len);
+    for ([_][]const u8{ "registry.npmjs.org", "api.npmjs.org", "api.github.com", "gitlab.com" }, 0..) |host, i| {
+        try std.testing.expectEqualStrings(host, ALLOWED_HOSTS[i]);
+    }
+}
+
 test "isPlainName rejects path tricks" {
     try std.testing.expect(isPlainName("next.js"));
     for ([_][]const u8{ "", "..", "a/b", "a?b", "a%2Fb", "a b" }) |bad| try std.testing.expect(!isPlainName(bad));

@@ -22,6 +22,7 @@ curl -s 'http://127.0.0.1:5335/badge/build-passing-green.svg?size=sm'
 
 Text may use any Western European character. The server draws one it lacks as `?`.
 When a provider fails or takes over 5 seconds, its badge says `unavailable`.
+`contributors` and `merge-requests` show `100+` from 100 up. `merge-requests` counts the open ones.
 
 With `--offline`, the npm, GitHub and GitLab routes answer with a badge that says `offline`.
 An unknown route or a path the server cannot parse still answers HTTP 200, with a badge that says `n/a`, `invalid` or `format`.

@@ -4,7 +4,7 @@
 
 Draws README badges as SVG, PNG or JSON on your own machine, so a page view never calls a badge service.
 
-[![unit tests: 123 passed](docs/readme/unit-tests.svg)](#what-is-checked)
+[![unit tests: 139 passed](docs/readme/unit-tests.svg)](#what-is-checked)
 [![requests: 100 passed](docs/readme/requests.svg)](#what-is-checked)
 
 **Stage: experiment.** Routes follow shieldcn. Live provider badges are not checked against the real services in CI.
@@ -98,12 +98,12 @@ You see `"label":"deploy","message":"blue"`.
 
 | Claim | How | Last result |
 | --- | --- | --- |
-| The unit tests pass. They cover accents, contrast, PNGs, hostile colors, the host list and providers that fail. | tested: `zig build test --system zig-pkg -Doptimize=ReleaseSafe --summary all` | 123 passed |
+| The unit tests pass. They cover accents, contrast, PNGs, hostile colors, the host list and providers that fail. | tested: `zig build test --system zig-pkg -Doptimize=ReleaseSafe --summary all` | 139 passed |
 | It answers 100 requests in a row while 40 other clients are connected and silent. | tested: `for i in $(seq 40); do sleep 4 < /dev/tcp/127.0.0.1/5335 & done && for i in $(seq 100); do curl -sf -m 1 -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:5335/badge/n-$i-green.svg; done \| sort \| uniq -c` | 100 passed |
 
 ## Known limits
 
-- Tests of GitHub, GitLab and npm badges use a local server. The real services were tried by hand, without a token.
+- GitHub, GitLab and npm badges are tested with sample answers and a local server. The real services were tried by hand, without a token.
 - There is no TLS or login. Anyone who can reach the server can store memo values. Put a proxy in front of it.
 - Text is limited to Western European characters. Others show as `?`.
 - The release workflow signs images with cosign but makes no SLSA provenance.

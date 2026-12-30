@@ -2,6 +2,7 @@ const std = @import("std");
 const types = @import("../core/types.zig");
 const fetch = @import("fetch.zig");
 const fmt = @import("../util/format.zig");
+const json = @import("json.zig");
 
 /// shieldcn-zig — providers/gitlab.zig
 /// GitLab API client: stars, forks, issues, merge requests, pipeline status.
@@ -28,17 +29,19 @@ pub fn getGitLabStars(
 
     const body = try fetch.providerFetch(allocator, "gitlab", url, 3600, token, io);
     defer allocator.free(body);
+    return starsBadge(allocator, owner, repo, body);
+}
 
+fn starsBadge(allocator: std.mem.Allocator, owner: []const u8, repo: []const u8, body: []const u8) !?types.BadgeData {
     const parsed = try std.json.parseFromSlice(std.json.Value, allocator, body, .{});
     defer parsed.deinit();
 
-    const stars = parsed.value.object.get("star_count") orelse return null;
-    if (stars != .integer) return null;
+    const stars = json.count(json.member(parsed.value, "star_count")) orelse return null;
 
     const link = try std.fmt.allocPrint(allocator, "https://gitlab.com/{s}/{s}", .{ owner, repo });
 
     var buf: [64]u8 = undefined;
-    const formatted = fmt.formatCount(@intCast(stars.integer), &buf);
+    const formatted = fmt.formatCount(stars, &buf);
 
     return types.BadgeData{
         .label = "stars",
@@ -66,17 +69,19 @@ pub fn getGitLabForks(
 
     const body = try fetch.providerFetch(allocator, "gitlab", url, 3600, token, io);
     defer allocator.free(body);
+    return forksBadge(allocator, owner, repo, body);
+}
 
+fn forksBadge(allocator: std.mem.Allocator, owner: []const u8, repo: []const u8, body: []const u8) !?types.BadgeData {
     const parsed = try std.json.parseFromSlice(std.json.Value, allocator, body, .{});
     defer parsed.deinit();
 
-    const forks = parsed.value.object.get("forks_count") orelse return null;
-    if (forks != .integer) return null;
+    const forks = json.count(json.member(parsed.value, "forks_count")) orelse return null;
 
     const link = try std.fmt.allocPrint(allocator, "https://gitlab.com/{s}/{s}", .{ owner, repo });
 
     var buf: [64]u8 = undefined;
-    const formatted = fmt.formatCount(@intCast(forks.integer), &buf);
+    const formatted = fmt.formatCount(forks, &buf);
 
     return types.BadgeData{
         .label = "forks",
@@ -104,16 +109,15 @@ pub fn getGitLabIssues(
 
     const body = try fetch.providerFetch(allocator, "gitlab", url, 3600, token, io);
     defer allocator.free(body);
+    return issuesBadge(allocator, owner, repo, body);
+}
 
+fn issuesBadge(allocator: std.mem.Allocator, owner: []const u8, repo: []const u8, body: []const u8) !?types.BadgeData {
     const parsed = try std.json.parseFromSlice(std.json.Value, allocator, body, .{});
     defer parsed.deinit();
 
-    const stats = parsed.value.object.get("statistics") orelse return null;
-    if (stats != .object) return null;
-    const counts = stats.object.get("counts") orelse return null;
-    if (counts != .object) return null;
-    const all = counts.object.get("all") orelse return null;
-    if (all != .integer) return null;
+    const counts = json.member(json.member(parsed.value, "statistics"), "counts");
+    const all = json.count(json.member(counts, "all")) orelse return null;
 
     const link = try std.fmt.allocPrint(
         allocator,
@@ -122,7 +126,7 @@ pub fn getGitLabIssues(
     );
 
     var buf: [64]u8 = undefined;
-    const formatted = fmt.formatCount(@intCast(all.integer), &buf);
+    const formatted = fmt.formatCount(all, &buf);
 
     return types.BadgeData{
         .label = "issues",
@@ -141,30 +145,23 @@ pub fn getGitLabMergeRequests(
     token: ?[]const u8,
     io: std.Io,
 ) !?types.BadgeData {
-    const url = try std.fmt.allocPrint(
-        allocator,
-        "https://gitlab.com/api/v4/projects/{s}%2F{s}/merge_requests?state=all&per_page=1",
-        .{ owner, repo },
-    );
+    const url = try mergeRequestsUrl(allocator, owner, repo);
     defer allocator.free(url);
 
     const body = try fetch.providerFetch(allocator, "gitlab", url, 3600, token, io);
     defer allocator.free(body);
+    return mergeRequestsBadge(allocator, owner, repo, body);
+}
 
-    const parsed = try std.json.parseFromSlice(std.json.Value, allocator, body, .{});
-    defer parsed.deinit();
-
-    if (parsed.value != .array) return null;
-    const x_total = parsed.value.array.items.len;
+fn mergeRequestsBadge(allocator: std.mem.Allocator, owner: []const u8, repo: []const u8, body: []const u8) !?types.BadgeData {
+    var buf: [64]u8 = undefined;
+    const formatted = try json.pageCountText(allocator, body, &buf) orelse return null;
 
     const link = try std.fmt.allocPrint(
         allocator,
         "https://gitlab.com/{s}/{s}/-/merge_requests",
         .{ owner, repo },
     );
-
-    var buf: [64]u8 = undefined;
-    const formatted = fmt.formatCount(@intCast(x_total), &buf);
 
     return types.BadgeData{
         .label = "merge requests",
@@ -174,6 +171,16 @@ pub fn getGitLabMergeRequests(
         .owned_value = true,
         .owned_link = true,
     };
+}
+
+/// Open merge requests, one page of them. GitLab has the total in a header, which the fetch
+/// does not keep, so past a page the badge says "100+". `view=simple` keeps the page small.
+fn mergeRequestsUrl(allocator: std.mem.Allocator, owner: []const u8, repo: []const u8) ![]const u8 {
+    return std.fmt.allocPrint(
+        allocator,
+        "https://gitlab.com/api/v4/projects/{s}%2F{s}/merge_requests?state=opened&view=simple&per_page={d}",
+        .{ owner, repo, json.page_size },
+    );
 }
 
 pub fn getGitLabPipeline(
@@ -196,7 +203,10 @@ pub fn getGitLabPipeline(
 
     const body = try fetch.providerFetch(allocator, "gitlab", url, 3600, token, io);
     defer allocator.free(body);
+    return pipelineBadge(allocator, owner, repo, body);
+}
 
+fn pipelineBadge(allocator: std.mem.Allocator, owner: []const u8, repo: []const u8, body: []const u8) !?types.BadgeData {
     const parsed = try std.json.parseFromSlice(std.json.Value, allocator, body, .{});
     defer parsed.deinit();
 
@@ -250,4 +260,75 @@ fn pipelineColor(status: []const u8) ?[]const u8 {
     if (std.mem.eql(u8, status, "canceled")) return "6b7280";
     if (std.mem.eql(u8, status, "skipped")) return "9ca3af";
     return null;
+}
+
+// ------------------------------------------------------------------
+// Tests
+// ------------------------------------------------------------------
+
+test "GitLab answers are read" {
+    const a = std.testing.allocator;
+    const project =
+        \\{"id":278964,"path_with_namespace":"o/r","star_count":4521,"forks_count":87}
+    ;
+    const page = "https://gitlab.com/o/r";
+    try json.expectBadge(starsBadge(a, "o", "r", project), "stars", "4.5k", page);
+    try json.expectBadge(forksBadge(a, "o", "r", project), "forks", "87", page);
+    const statistics =
+        \\{"statistics":{"counts":{"all":20,"closed":5,"opened":15}}}
+    ;
+    const issues = issuesBadge(a, "o", "r", statistics);
+    try json.expectBadge(issues, "issues", "20", "https://gitlab.com/o/r/-/issues");
+    const pipelines =
+        \\[{"id":47,"iid":12,"project_id":1,"status":"failed","ref":"main","sha":"a91957a8"}]
+    ;
+    var badge = (try pipelineBadge(a, "o", "r", pipelines)).?;
+    defer badge.deinit();
+    try std.testing.expectEqualStrings("failed", badge.value);
+    try std.testing.expectEqualStrings("ef4444", badge.color.?);
+    try std.testing.expectEqualStrings("https://gitlab.com/o/r/-/pipelines", badge.link.?);
+}
+
+test "open merge requests are counted, and a full page says so" {
+    const a = std.testing.allocator;
+    const url = try mergeRequestsUrl(a, "o", "r");
+    defer a.free(url);
+    try std.testing.expectEqualStrings("https://gitlab.com/api/v4/projects/o%2Fr" ++
+        "/merge_requests?state=opened&view=simple&per_page=100", url);
+
+    const one =
+        \\{"id":1,"iid":1,"project_id":3,"title":"t","state":"opened","web_url":"https://x.test"}
+    ;
+    const page = "https://gitlab.com/o/r/-/merge_requests";
+    for ([_]struct { body: []const u8, shown: []const u8 }{
+        .{ .body = "[]", .shown = "0" },
+        .{ .body = "[" ++ one ++ "," ++ one ++ "," ++ one ++ "]", .shown = "3" },
+        .{ .body = "[" ++ (one ++ ",") ** 98 ++ one ++ "]", .shown = "99" },
+        .{ .body = "[" ++ (one ++ ",") ** 99 ++ one ++ "]", .shown = "100+" },
+    }) |case| {
+        const badge = mergeRequestsBadge(a, "o", "r", case.body);
+        try json.expectBadge(badge, "merge requests", case.shown, page);
+    }
+}
+
+test "a GitLab answer of the wrong shape is no badge" {
+    const a = std.testing.allocator;
+    for (json.never_a_badge) |body| {
+        try json.expectNoBadge(starsBadge(a, "o", "r", body));
+        try json.expectNoBadge(forksBadge(a, "o", "r", body));
+        try json.expectNoBadge(issuesBadge(a, "o", "r", body));
+        try json.expectNoBadge(mergeRequestsBadge(a, "o", "r", body));
+        try json.expectNoBadge(pipelineBadge(a, "o", "r", body));
+    }
+    try json.expectNoBadge(starsBadge(a, "o", "r", "[]"));
+    try json.expectNoBadge(starsBadge(a, "o", "r", "{\"star_count\":-1}"));
+    try json.expectNoBadge(forksBadge(a, "o", "r", "{\"forks_count\":-1}"));
+    for ([_][]const u8{ "5", "{\"counts\":5}", "{\"counts\":{\"all\":-1}}" }) |it| {
+        const body = try std.fmt.allocPrint(a, "{{\"statistics\":{s}}}", .{it});
+        defer a.free(body);
+        try json.expectNoBadge(issuesBadge(a, "o", "r", body));
+    }
+    for ([_][]const u8{ "[]", "[5]", "[{}]", "[{\"status\":7}]" }) |body| {
+        try json.expectNoBadge(pipelineBadge(a, "o", "r", body));
+    }
 }
