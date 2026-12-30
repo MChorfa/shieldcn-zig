@@ -1,5 +1,6 @@
 const std = @import("std");
 const types = @import("../core/types.zig");
+const colors = @import("../render/colors.zig");
 
 /// shieldcn-zig — server/params.zig
 /// Query string normalization and badge param extraction.
@@ -50,7 +51,6 @@ pub fn parseQueryString(allocator: std.mem.Allocator, query: []const u8) !BadgeP
         const val = if (eq + 1 < pair.len) pair[eq + 1 ..] else "";
 
         const decoded = try decodeUrlComponent(allocator, val);
-        errdefer allocator.free(decoded);
 
         if (eqlIgnoreCase(key, "variant")) {
             if (types.BadgeStyle.fromString(decoded)) |v| params.variant = v;
@@ -71,59 +71,85 @@ pub fn parseQueryString(allocator: std.mem.Allocator, query: []const u8) !BadgeP
             params.status_dot = eqlIgnoreCase(decoded, "true");
             allocator.free(decoded);
         } else if (eqlIgnoreCase(key, "logo")) {
-            params.logo = decoded;
+            set(allocator, &params.logo, decoded);
         } else if (eqlIgnoreCase(key, "logoColor")) {
-            params.logo_color = decoded;
+            try setColor(allocator, &params.logo_color, decoded);
         } else if (eqlIgnoreCase(key, "color")) {
-            params.color = decoded;
+            try setColorName(allocator, &params.color, decoded);
         } else if (eqlIgnoreCase(key, "labelColor")) {
-            params.label_color = decoded;
+            try setColor(allocator, &params.label_color, decoded);
         } else if (eqlIgnoreCase(key, "valueColor")) {
-            params.value_color = decoded;
+            try setColor(allocator, &params.value_color, decoded);
         } else if (eqlIgnoreCase(key, "labelTextColor")) {
-            params.label_text_color = decoded;
+            try setColor(allocator, &params.label_text_color, decoded);
         } else if (eqlIgnoreCase(key, "label")) {
-            params.label = decoded;
+            set(allocator, &params.label, decoded);
         } else if (eqlIgnoreCase(key, "labelOpacity")) {
             params.label_opacity = std.fmt.parseFloat(f32, decoded) catch params.label_opacity;
             allocator.free(decoded);
         } else if (eqlIgnoreCase(key, "gradient")) {
-            params.gradient = decoded;
+            set(allocator, &params.gradient, decoded);
         } else if (eqlIgnoreCase(key, "height")) {
-            params.height = std.fmt.parseInt(u32, decoded, 10) catch null;
+            params.height = size(decoded, 256);
             allocator.free(decoded);
         } else if (eqlIgnoreCase(key, "fontSize")) {
-            params.font_size = std.fmt.parseInt(u32, decoded, 10) catch null;
+            params.font_size = size(decoded, 128);
             allocator.free(decoded);
         } else if (eqlIgnoreCase(key, "radius")) {
-            params.radius = std.fmt.parseInt(u32, decoded, 10) catch null;
+            params.radius = size(decoded, 128);
             allocator.free(decoded);
         } else if (eqlIgnoreCase(key, "padX")) {
-            params.pad_x = std.fmt.parseInt(u32, decoded, 10) catch null;
+            params.pad_x = size(decoded, 256);
             allocator.free(decoded);
         } else if (eqlIgnoreCase(key, "iconSize")) {
-            params.icon_size = std.fmt.parseInt(u32, decoded, 10) catch null;
+            params.icon_size = size(decoded, 256);
             allocator.free(decoded);
         } else if (eqlIgnoreCase(key, "gap")) {
-            params.gap = std.fmt.parseInt(u32, decoded, 10) catch null;
+            params.gap = size(decoded, 256);
             allocator.free(decoded);
         } else if (eqlIgnoreCase(key, "labelGap")) {
-            params.label_gap = std.fmt.parseInt(u32, decoded, 10) catch null;
+            params.label_gap = size(decoded, 256);
             allocator.free(decoded);
         } else if (eqlIgnoreCase(key, "theme")) {
-            params.theme = decoded;
+            set(allocator, &params.theme, decoded);
         } else if (eqlIgnoreCase(key, "tag")) {
-            params.tag = decoded;
+            set(allocator, &params.tag, decoded);
         } else if (eqlIgnoreCase(key, "period")) {
-            params.period = decoded;
+            set(allocator, &params.period, decoded);
         } else if (eqlIgnoreCase(key, "wcag")) {
-            params.wcag = decoded;
+            set(allocator, &params.wcag, decoded);
         } else {
             allocator.free(decoded);
         }
     }
 
     return params;
+}
+
+/// Takes ownership of `value`. A repeated key replaces the earlier one.
+fn set(allocator: std.mem.Allocator, field: *?[]const u8, value: []const u8) void {
+    if (field.*) |old| allocator.free(old);
+    field.* = value;
+}
+
+/// Keep a color only if it is one, as hex. These values are written into the SVG.
+fn setColor(allocator: std.mem.Allocator, field: *?[]const u8, value: []const u8) !void {
+    defer allocator.free(value);
+    var buf: [7]u8 = undefined;
+    const hex = colors.resolve(value, false, &buf) orelse return;
+    set(allocator, field, try allocator.dupe(u8, hex));
+}
+
+/// The same check, but keeps the name, because `wcag` picks the shade later.
+fn setColorName(allocator: std.mem.Allocator, field: *?[]const u8, value: []const u8) !void {
+    var buf: [7]u8 = undefined;
+    if (colors.resolve(value, false, &buf) == null) return allocator.free(value);
+    set(allocator, field, value);
+}
+
+fn size(text: []const u8, max: u32) ?u32 {
+    const n = std.fmt.parseInt(u32, text, 10) catch return null;
+    return std.math.clamp(n, 1, max);
 }
 
 fn eqlIgnoreCase(a: []const u8, b: []const u8) bool {
@@ -159,6 +185,7 @@ fn decodeUrlComponent(allocator: std.mem.Allocator, input: []const u8) ![]const 
         }
     }
 
+    if (!std.unicode.utf8ValidateSlice(result.items)) return error.InvalidPath;
     return try result.toOwnedSlice(allocator);
 }
 
@@ -194,4 +221,23 @@ test "decodeUrlComponent" {
     const decoded = try decodeUrlComponent(allocator, "hello%20world%21");
     defer allocator.free(decoded);
     try std.testing.expectEqualStrings("hello world!", decoded);
+}
+
+test "colors that are not colors are dropped" {
+    const allocator = std.testing.allocator;
+    const q = "color=%22%3E%3Cx&valueColor=%23%22/%3E%3Cscript&labelColor=0000ff&labelTextColor=red&labelTextColor=blue";
+    const p = try parseQueryString(allocator, q);
+    defer allocator.free(p.label_color.?);
+    defer allocator.free(p.label_text_color.?);
+    try std.testing.expectEqual(null, p.color);
+    try std.testing.expectEqual(null, p.value_color);
+    try std.testing.expectEqualStrings("#0000ff", p.label_color.?);
+    try std.testing.expectEqualStrings("#2563eb", p.label_text_color.?);
+}
+
+test "sizes are bounded" {
+    const p = try parseQueryString(std.testing.allocator, "height=4000000000&fontSize=0&radius=x");
+    try std.testing.expectEqual(256, p.height.?);
+    try std.testing.expectEqual(1, p.font_size.?);
+    try std.testing.expectEqual(null, p.radius);
 }

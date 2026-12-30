@@ -1,0 +1,75 @@
+contract: 1
+name: shieldcn-zig
+kind: service
+summary: "Draws README badges as SVG, PNG or JSON on your own machine, so a page view never calls a badge service."
+stage: { is: experiment, means: "Routes follow shieldcn. Live provider badges have no automated test yet." }
+use_when:
+  - "Your repository is private or offline and a public badge service cannot reach it"
+  - "A build should draw a badge from its own result and commit the file"
+avoid_when:
+  - "You want badges without running anything. Use shields.io or shieldcn.dev"
+  - "You need an exact visual match with shieldcn, which draws text slightly differently"
+start:
+  needs:
+    - { what: "Zig 0.16.0", run: "zig version", see: "0.16.0" }
+  steps:
+    - do: "Build it. The dependencies are in the repository, so this needs no network"
+      run: "zig build --system zig-pkg -Doptimize=ReleaseSafe"
+      makes: "zig-out/bin/shieldcn"
+      timeout_s: 900
+    - do: "Start the server with every network provider turned off"
+      run: "./zig-out/bin/shieldcn serve --offline --port 5335"
+      ready: "curl -sf http://127.0.0.1:5335/health"
+    - do: "Draw a badge, then open the file"
+      run: "curl -s 'http://127.0.0.1:5335/badge/build-passing-green.svg' -o badge.svg"
+      makes: "badge.svg"
+tasks:
+  - do: "Draw a small badge that reads well on light and dark pages"
+    run: "curl -s 'http://127.0.0.1:5335/badge/build-passing-green.svg?wcag=3&size=sm' -o small.svg"
+    makes: "small.svg"
+  - do: "Get a PNG for a place that refuses SVG"
+    run: "curl -s http://127.0.0.1:5335/badge/build-passing-green.png -o badge.png"
+    makes: "badge.png"
+  - do: "Use accents, and `--` for a hyphen"
+    run: "curl -s 'http://127.0.0.1:5335/badge/qualité-pré--production-green.json'"
+    see: '"message":"pré-production"'
+  - do: "Read a badge back as data, to check what it says before you publish it"
+    run: "curl -s http://127.0.0.1:5335/badge/build-passing-green.json"
+    see: '"message":"passing"'
+  - do: "Store a value from a script and show it as a badge until the server stops"
+    run: |
+      curl -s -X PUT -d '{"label":"deploy","value":"blue","color":"blue"}' http://127.0.0.1:5335/memo/deploy
+      curl -s http://127.0.0.1:5335/memo/deploy.json
+    see: '"label":"deploy","message":"blue"'
+claims:
+  - id: unit-tests
+    says: "The unit tests pass. They cover accents, contrast, text in PNGs, hostile colors and the host list."
+    by: tested
+    run: "zig build test --system zig-pkg -Doptimize=ReleaseSafe --summary all"
+    count: '(\d+)/\d+ tests passed'
+    badge: unit tests
+    timeout_s: 900
+  - id: requests
+    says: "It answers 100 requests in a row while 40 other clients are connected and silent."
+    by: tested
+    run: |
+      for i in $(seq 40); do sleep 4 < /dev/tcp/127.0.0.1/5335 & done
+      for i in $(seq 100); do curl -sf -m 1 -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:5335/badge/n-$i-green.svg; done | sort | uniq -c
+    count: '(\d+) HTTP 200'
+    badge: requests
+limits:
+  - "Live GitHub, GitLab and npm badges have no automated test. They were tried by hand against the real services, without a token."
+  - "There is no TLS or login. Anyone who can reach the server can store memo values. Put a proxy in front of it."
+  - "Text is limited to Western European characters. Others, and accents typed as separate marks, show as `?`."
+  - "`gradient` is ignored."
+  - "The release workflow signs images with cosign but makes no SLSA provenance."
+  - "The `Dockerfile` and the Dagger `test` function were changed and have not been run since."
+links:
+  - { to: "docs/reference.md", for: "Every route and query parameter" }
+  - { to: "docs/traceability.md", for: "What protects what, and which test shows it" }
+  - { to: "docs/providers/github.md", for: "Live GitHub numbers" }
+  - { to: "docs/providers/npm.md", for: "Live npm versions and downloads" }
+  - { to: "https://github.com/jal-co/shieldcn", for: "The original shieldcn this follows" }
+owner: "MChorfa. Open an issue on GitHub"
+license: { name: "MIT. The embedded fonts are under the SIL Open Font License, see fonts/", file: "LICENSE" }
+badges: { renderer: shieldcn, dir: docs/readme }

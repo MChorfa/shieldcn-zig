@@ -40,16 +40,15 @@ const ShieldcnModule = struct {
         return "lint passed";
     }
 
-    /// Alias for `lint` — kept for CI symmetry.
+    /// Run the unit tests and return Zig's summary, which says how many passed.
     pub fn @"test"(
         self: *const ShieldcnModule,
         ctx: *dagger.module.Context,
         src: dagger.Directory,
     ) ![]const u8 {
         _ = self;
-        const ctr = try buildContainer(ctx, src, null);
-        _ = try ctr.sync();
-        return "tests passed (check mode)";
+        const ctr = try exec(try sourceContainer(ctx, src), &.{ "zig", "build", "test", "-Doptimize=ReleaseSafe", "--summary", "all" });
+        return ctr.stderr();
     }
 
     /// Build a runnable Alpine container with the compiled binary.
@@ -111,13 +110,8 @@ fn buildForTarget(
     return ctr.directory("./zig-out", null);
 }
 
-/// Return a container that has the source mounted and the build step executed.
-/// Pass `null` for target to run `zig build check` instead.
-fn buildContainer(
-    ctx: *dagger.module.Context,
-    src: dagger.Directory,
-    target: ?[]const u8,
-) !dagger.Container {
+/// Return a container with Zig installed and a writable copy of the source.
+fn sourceContainer(ctx: *dagger.module.Context, src: dagger.Directory) !dagger.Container {
     var ctr = try ctx.container();
     ctr = try ctr.from(base_image, null);
 
@@ -125,14 +119,14 @@ fn buildContainer(
         "sh",
         "-c",
         "apk add --no-cache curl tar xz git ca-certificates && " ++
-        "ARCH=$(uname -m) && " ++
-        "if [ \"$ARCH\" = \"x86_64\" ]; then ZIG_ARCH=\"x86_64\"; " ++
-        "elif [ \"$ARCH\" = \"aarch64\" ]; then ZIG_ARCH=\"aarch64\"; " ++
-        "else echo \"Unsupported architecture: $ARCH\" && exit 1; " ++
-        "fi && " ++
-        "curl -L https://ziglang.org/download/" ++ zig_version ++ "/zig-${ZIG_ARCH}-linux-" ++ zig_version ++ ".tar.xz | tar -xJ -C /usr/local && " ++
-        "ln -s /usr/local/zig-${ZIG_ARCH}-linux-" ++ zig_version ++ "/zig /usr/local/bin/zig && " ++
-        "zig version",
+            "ARCH=$(uname -m) && " ++
+            "if [ \"$ARCH\" = \"x86_64\" ]; then ZIG_ARCH=\"x86_64\"; " ++
+            "elif [ \"$ARCH\" = \"aarch64\" ]; then ZIG_ARCH=\"aarch64\"; " ++
+            "else echo \"Unsupported architecture: $ARCH\" && exit 1; " ++
+            "fi && " ++
+            "curl -L https://ziglang.org/download/" ++ zig_version ++ "/zig-${ZIG_ARCH}-linux-" ++ zig_version ++ ".tar.xz | tar -xJ -C /usr/local && " ++
+            "ln -s /usr/local/zig-${ZIG_ARCH}-linux-" ++ zig_version ++ "/zig /usr/local/bin/zig && " ++
+            "zig version",
     });
 
     ctr = try mountDir(ctr, "/src-ro", src);
@@ -143,7 +137,16 @@ fn buildContainer(
         "-c",
         "mkdir -p /tmp/build && cd /src-ro && tar cf - . | (cd /tmp/build && tar xf -) && rm -rf /tmp/build/zig-out && echo copied",
     });
-    ctr = try ctr.withWorkdir("/tmp/build", null);
+    return ctr.withWorkdir("/tmp/build", null);
+}
+
+/// Run the build. Pass `null` for target to run `zig build check` instead.
+fn buildContainer(
+    ctx: *dagger.module.Context,
+    src: dagger.Directory,
+    target: ?[]const u8,
+) !dagger.Container {
+    const ctr = try sourceContainer(ctx, src);
 
     const args: []const []const u8 = if (target) |t| b: {
         const target_arg = try std.fmt.allocPrint(ctx.allocator(), "-Dtarget={s}", .{t});

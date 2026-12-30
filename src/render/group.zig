@@ -1,6 +1,7 @@
 const std = @import("std");
 const types = @import("../core/types.zig");
 const svg = @import("svg.zig");
+const glyphs = @import("glyphs.zig");
 
 /// shieldcn-zig — render/group.zig
 /// Badge group rendering — concatenates N badges horizontally into a single
@@ -31,11 +32,12 @@ pub fn renderBadgeGroupSvg(
     const pad_x = first.pad_x;
     const label_opacity = first.label_opacity;
     const colors = first.colors;
+    const font = glyphs.forFont(first.font);
 
     // Compute each spec's width and the total width.
     // Each spec: pad_x + label_w + dash_w + value_w + pad_x
     const dash_str = "-";
-    const dash_w = svg.measureGlyphWidth(dash_str, fs);
+    const dash_w = svg.measureGlyphWidth(font, dash_str, fs);
     const gap_f: f32 = @floatFromInt(opts.gap);
 
     var spec_widths = std.ArrayList(f32).empty;
@@ -44,8 +46,8 @@ pub fn renderBadgeGroupSvg(
 
     var total_w: f32 = 0;
     for (configs, 0..) |cfg, i| {
-        const label_w = svg.measureGlyphWidth(cfg.label, fs);
-        const value_w = svg.measureGlyphWidth(cfg.value, fs);
+        const label_w = svg.measureGlyphWidth(font, cfg.label, fs);
+        const value_w = svg.measureGlyphWidth(font, cfg.value, fs);
         const spec_w: f32 = @as(f32, @floatFromInt(pad_x)) + label_w + dash_w + value_w + @as(f32, @floatFromInt(pad_x));
         try spec_widths.append(allocator, spec_w);
         total_w += spec_w;
@@ -75,10 +77,10 @@ pub fn renderBadgeGroupSvg(
         allocator,
         "<clipPath id=\"satori_cp-id\"><path d=\"M{d:.0} 0H{d:.0}A{d:.0} {d:.0} 0 0 1 {d:.0} {d:.0}V{d:.0}A{d:.0} {d:.0} 0 0 1 {d:.0} {d:.0}H{d:.0}A{d:.0} {d:.0} 0 0 1 0 {d:.0}V{d:.0}A{d:.0} {d:.0} 0 0 1 {d:.0} 0\"/></clipPath>",
         .{
-            r_f, w_minus_r, r_f, r_f, total_w, r_f,
-            h_minus_r, r_f, r_f, w_minus_r, h_f,
-            r_f, r_f, r_f, h_minus_r,
-            r_f, r_f, r_f, r_f,
+            r_f,       w_minus_r, r_f,       r_f,       total_w, r_f,
+            h_minus_r, r_f,       r_f,       w_minus_r, h_f,     r_f,
+            r_f,       r_f,       h_minus_r, r_f,       r_f,     r_f,
+            r_f,
         },
     );
     // mask element covering the full badge area.
@@ -96,20 +98,20 @@ pub fn renderBadgeGroupSvg(
 
     // Render each spec's text horizontally in two clip groups (label, value).
     var x_offset: f32 = 0;
-    const baseline_y = svg.computeBaselineY(h, fs);
+    const baseline_y = svg.computeBaselineY(font, h, fs);
     const pad_x_f: f32 = @floatFromInt(pad_x);
 
     // Label text group (clipped + masked).
     try list.appendSlice(allocator, "<g clip-path=\"url(#satori_cp-id)\" mask=\"url(#satori_om-id)\">");
     for (configs, 0..) |cfg, i| {
         const label_x = x_offset + pad_x_f;
-        const label_w = svg.measureGlyphWidth(cfg.label, fs);
+        const label_w = svg.measureGlyphWidth(font, cfg.label, fs);
 
         // Label text (with label_opacity).
-        try svg.renderGlyphText(&list, allocator, cfg.label, label_x, baseline_y, fs, colors.label_fg, label_opacity);
+        try svg.renderGlyphText(&list, allocator, font, cfg.label, label_x, baseline_y, fs, colors.label_fg, label_opacity);
 
         // Dash separator between label and value.
-        try svg.renderGlyphText(&list, allocator, dash_str, label_x + label_w, baseline_y, fs, colors.label_fg, label_opacity);
+        try svg.renderGlyphText(&list, allocator, font, dash_str, label_x + label_w, baseline_y, fs, colors.label_fg, label_opacity);
 
         x_offset += spec_widths.items[i];
         if (i + 1 < configs.len) x_offset += gap_f;
@@ -121,11 +123,11 @@ pub fn renderBadgeGroupSvg(
     x_offset = 0;
     for (configs, 0..) |cfg, i| {
         const label_x = x_offset + pad_x_f;
-        const label_w = svg.measureGlyphWidth(cfg.label, fs);
+        const label_w = svg.measureGlyphWidth(font, cfg.label, fs);
         const value_x = label_x + label_w + dash_w;
 
         // Value text (full opacity).
-        try svg.renderGlyphText(&list, allocator, cfg.value, value_x, baseline_y, fs, colors.value_fg, null);
+        try svg.renderGlyphText(&list, allocator, font, cfg.value, value_x, baseline_y, fs, colors.value_fg, null);
 
         x_offset += spec_widths.items[i];
         if (i + 1 < configs.len) x_offset += gap_f;

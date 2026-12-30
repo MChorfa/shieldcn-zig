@@ -18,7 +18,6 @@ const resolver = @import("resolver.zig");
 ///
 /// Icons not in the embedded developer-icons set (star, fork, issue, etc.)
 /// are provided as inline 24×24 viewBox fill paths below.
-
 pub const InlineIcon = struct {
     slug: []const u8,
     /// SVG path d-string, designed for a 24×24 viewBox, fill-based.

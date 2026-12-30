@@ -3,27 +3,27 @@ const types = @import("../core/types.zig");
 
 /// shieldcn-zig — providers/static.zig
 /// Static badge: /badge/{label}-{message}-{color}.svg
-/// Shields.io-compatible URL pattern.
+/// Shields.io-compatible URL pattern. `_` is a space, `__` an underscore and `--` a hyphen.
+///
+/// A single hyphen separates parts. Extra ones stay in the label, as before.
 pub fn parseStaticBadge(allocator: std.mem.Allocator, segments: [][]const u8) !types.BadgeData {
     if (segments.len < 2) return error.InvalidPath;
 
     const content = segments[1];
 
-    const last_dash = std.mem.lastIndexOfScalar(u8, content, '-') orelse {
+    const last_dash = lastSeparator(content) orelse {
         return types.BadgeData{ .label = "badge", .value = "invalid" };
     };
 
-    const second_last_dash = std.mem.lastIndexOfScalar(u8, content[0..last_dash], '-') orelse {
-        return types.BadgeData{ .label = "badge", .value = "invalid" };
-    };
-
-    const label = content[0..second_last_dash];
-    const message = content[second_last_dash + 1 .. last_dash];
+    // `message-color` with no label is valid too.
+    const split = lastSeparator(content[0..last_dash]);
+    const label = if (split) |at| content[0..at] else "";
+    const message = content[if (split) |at| at + 1 else 0..last_dash];
     const color = content[last_dash + 1 ..];
 
     return types.BadgeData{
-        .label = try replaceUnderscoresAlloc(allocator, label),
-        .value = try replaceUnderscoresAlloc(allocator, message),
+        .label = try unescape(allocator, label),
+        .value = try unescape(allocator, message),
         .color = try allocator.dupe(u8, color),
         .allocator = allocator,
         .owned_label = true,
@@ -32,12 +32,33 @@ pub fn parseStaticBadge(allocator: std.mem.Allocator, segments: [][]const u8) !t
     };
 }
 
-fn replaceUnderscoresAlloc(allocator: std.mem.Allocator, input: []const u8) ![]const u8 {
-    const out = try allocator.alloc(u8, input.len);
-    for (input, 0..) |c, i| {
-        out[i] = if (c == '_') ' ' else c;
+/// Position of the last hyphen that is not part of a `--` pair.
+fn lastSeparator(text: []const u8) ?usize {
+    var i = text.len;
+    while (i > 0) {
+        i -= 1;
+        if (text[i] != '-') continue;
+        const end = i;
+        while (i > 0 and text[i - 1] == '-') i -= 1;
+        // An odd run is pairs plus one separator. Pairs belong to the text before it.
+        if ((end - i + 1) % 2 == 1) return end;
     }
-    return out;
+    return null;
+}
+
+fn unescape(allocator: std.mem.Allocator, input: []const u8) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(allocator);
+    var i: usize = 0;
+    while (i < input.len) : (i += 1) {
+        const c = input[i];
+        const pair = i + 1 < input.len and input[i + 1] == c;
+        if ((c == '-' or c == '_') and pair) {
+            try out.append(allocator, c);
+            i += 1;
+        } else try out.append(allocator, if (c == '_') ' ' else c);
+    }
+    return out.toOwnedSlice(allocator);
 }
 
 // ------------------------------------------------------------------
@@ -61,4 +82,22 @@ test "parseStaticBadge with underscores" {
     defer data.deinit();
     try std.testing.expectEqualStrings("hello world", data.label);
     try std.testing.expectEqualStrings("message here", data.value);
+}
+
+test "parseStaticBadge with escaped hyphens" {
+    const allocator = std.testing.allocator;
+    const cases = [_][3][]const u8{
+        .{ "version-1.0.0--rc1-blue", "version", "1.0.0-rc1" },
+        .{ "multi--arch-amd64-18181b", "multi-arch", "amd64" },
+        .{ "a__b-c--d--e-red", "a_b", "c-d-e" },
+        .{ "offline-18181b", "", "offline" },
+        .{ "old-style-label-ok-green", "old-style-label", "ok" },
+    };
+    for (cases) |case| {
+        var segs = [_][]const u8{ "badge", case[0] };
+        const data = try parseStaticBadge(allocator, &segs);
+        defer data.deinit();
+        try std.testing.expectEqualStrings(case[1], data.label);
+        try std.testing.expectEqualStrings(case[2], data.value);
+    }
 }

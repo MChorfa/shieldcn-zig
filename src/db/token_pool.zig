@@ -1,8 +1,7 @@
 const std = @import("std");
 
 /// shieldcn-zig — db/token_pool.zig
-/// GitHub OAuth token pool for distributing API requests across
-/// user-donated tokens to stay under rate limits.
+/// API tokens for one provider, loaded from the environment at start-up.
 ///
 /// Each token tracks:
 ///   - remaining requests (from X-RateLimit-Remaining)
@@ -11,7 +10,6 @@ const std = @import("std");
 ///   - failure count (for backoff)
 ///
 /// Selection strategy: round-robin weighted by remaining quota.
-
 pub const Token = struct {
     value: []const u8, // "ghp_..." token string
     remaining: u32 = 5000,
@@ -44,6 +42,12 @@ pub const TokenPool = struct {
         const owned = try self.allocator.dupe(u8, value);
         errdefer self.allocator.free(owned);
         try self.tokens.append(self.allocator, .{ .value = owned });
+    }
+
+    /// Add each token in a comma-separated list, such as the value of GITHUB_TOKEN.
+    pub fn addList(self: *TokenPool, list: []const u8) !void {
+        var it = std.mem.tokenizeAny(u8, list, ", \t\r\n");
+        while (it.next()) |value| try self.add(value);
     }
 
     /// Get the next available token with quota remaining.
@@ -209,4 +213,12 @@ test "TokenPool serialize" {
 
     try std.testing.expect(std.mem.indexOf(u8, json, "ghp_test") != null);
     try std.testing.expect(std.mem.indexOf(u8, json, "4000") != null);
+}
+
+test "addList splits on commas and ignores blanks" {
+    var pool = TokenPool.init(std.testing.allocator);
+    defer pool.deinit();
+    try pool.addList(" a, b,,");
+    try std.testing.expectEqual(2, pool.tokens.items.len);
+    try std.testing.expectEqualStrings("b", pool.tokens.items[1].value);
 }

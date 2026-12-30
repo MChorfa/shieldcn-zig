@@ -12,8 +12,8 @@ All endpoints follow the pattern: `/github/{metric}/{owner}/{repo}.svg`
 | -------------- | --------------------------- | --------------------------------------- |
 | `stars`        | Repository stargazers count | `/repos/{owner}/{repo}`                 |
 | `forks`        | Repository forks count      | `/repos/{owner}/{repo}`                 |
-| `issues`       | Open issues count           | `/repos/{owner}/{repo}`                 |
-| `pulls`        | Open pull requests count    | `/repos/{owner}/{repo}`                 |
+| `issues`       | Open issues count           | `/search/issues`                        |
+| `pulls`        | Open pull requests count    | `/search/issues`                        |
 | `release`      | Latest release tag          | `/repos/{owner}/{repo}/releases/latest` |
 | `commits`      | Last commit date            | `/repos/{owner}/{repo}`                 |
 | `contributors` | Contributor count           | `/repos/{owner}/{repo}/contributors`    |
@@ -150,7 +150,7 @@ All GitHub badges support the following query parameters (keys are case-insensit
 | `variant`     | `default`, `secondary`, `outline`, `ghost`, `destructive`, `branded` | `default`     |
 | `size`        | `xs`, `sm`, `default`, `lg`                               | `sm`          |
 | `mode`        | `dark`, `light`                                           | `dark`        |
-| `theme`       | `dark`, `light`, `high-contrast`, `enterprise`, `custom`  | `dark`        |
+| `theme`       | `dark`, `light`, `high-contrast`  | `dark`        |
 | `font`        | `inter`, `geist`, `geist-mono`                            | `inter`       |
 | `color`       | named color or `#hex`                                     | from path     |
 | `labelColor`  | named color or `#hex`                                     | theme         |
@@ -159,7 +159,6 @@ All GitHub badges support the following query parameters (keys are case-insensit
 | `label`       | string                                                    | from metric   |
 | `split`       | `true`, `false`                                           | `true` when color present |
 | `statusDot`   | `true`, `false`                                           | `false`       |
-| `gradient`    | color name                                                | none          |
 | `labelOpacity`| float `0`–`1`                                             | `0.85`        |
 
 ## Authentication
@@ -170,12 +169,12 @@ The GitHub provider uses a token pool for authentication. Configure GitHub token
 export GITHUB_TOKEN=ghp_xxxxxxxxxxxx
 ```
 
-Multiple tokens can be supplied; the pool round-robins across tokens with remaining quota.
+Separate several tokens with commas. The server reads them once, when it starts.
 
 Tokens are used to:
 
 - Increase API rate limits (5000 requests/hour vs 60/hour)
-- Access private repositories (if configured)
+- Read private repositories, if the token can. Anyone who can reach the server can then see their numbers, so prefer a token with no scopes
 
 ## Caching
 
@@ -192,4 +191,5 @@ If rate limits are exceeded, the badge will show an error state.
 
 - The `commits` badge shows the full ISO 8601 date string.
 - The `release` badge shows the tag name.
-- The `contributors` badge counts the total number of contributors.
+- The `contributors` badge shows `100+` from 100 contributors up.
+- `issues` and `pulls` use the search API, which GitHub limits more tightly than the rest.
