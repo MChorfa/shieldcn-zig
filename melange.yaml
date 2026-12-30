@@ -18,5 +18,10 @@ environment:
 pipeline:
   - runs: |
       install -Dm755 /home/build/zig-out/bin/shieldcn "${{targets.destdir}}"/usr/bin/shieldcn
+      # The embedded fonts are under the OFL, which travels with them.
+      licences="${{targets.destdir}}"/usr/share/licenses/shieldcn
+      install -Dm644 /home/build/LICENSE "$licences"/LICENSE
+      install -Dm644 /home/build/fonts/Geist-OFL.txt "$licences"/Geist-OFL.txt
+      install -Dm644 /home/build/fonts/Inter-OFL.txt "$licences"/Inter-OFL.txt
 
   - uses: strip

@@ -1,12 +1,12 @@
 const std = @import("std");
 const dagger = @import("dagger_sdk");
+const tools = @import("tools.zig");
+const compile = @import("compile.zig");
+const release_steps = @import("release.zig");
+const dockerfile = @import("dockerfile.zig");
 
 /// shieldcn-zig — ci/main.zig
-/// Dagger module for building, testing, and packaging the shieldcn server.
-const zig_version = "0.16.0";
-const base_image = "alpine:3.20";
-const runtime_image = "alpine:3.20";
-
+/// Dagger module for building, testing, packaging and releasing shieldcn.
 const ShieldcnModule = struct {
     /// Build the project for x86_64-linux-musl.
     pub fn build(
@@ -15,7 +15,7 @@ const ShieldcnModule = struct {
         src: dagger.Directory,
     ) !dagger.Directory {
         _ = self;
-        return buildForTarget(ctx, src, "x86_64-linux-musl");
+        return compile.buildForTarget(ctx, src, tools.Arch.x86_64.muslTarget());
     }
 
     /// Build the project for aarch64-linux-musl.
@@ -25,7 +25,7 @@ const ShieldcnModule = struct {
         src: dagger.Directory,
     ) !dagger.Directory {
         _ = self;
-        return buildForTarget(ctx, src, "aarch64-linux-musl");
+        return compile.buildForTarget(ctx, src, tools.Arch.aarch64.muslTarget());
     }
 
     /// Run `zig build check` to validate compilation.
@@ -35,7 +35,7 @@ const ShieldcnModule = struct {
         src: dagger.Directory,
     ) ![]const u8 {
         _ = self;
-        const ctr = try buildContainer(ctx, src, null);
+        const ctr = try compile.buildContainer(ctx, src, null);
         _ = try ctr.sync();
         return "lint passed";
     }
@@ -47,8 +47,24 @@ const ShieldcnModule = struct {
         src: dagger.Directory,
     ) ![]const u8 {
         _ = self;
-        const ctr = try exec(try sourceContainer(ctx, src), &.{ "zig", "build", "test", "-Doptimize=ReleaseSafe", "--summary", "all" });
+        var ctr = try tools.run(
+            try compile.sourceContainer(ctx, src),
+            &.{ "zig", "build", "test", "--system", "zig-pkg", "-Doptimize=ReleaseSafe", "--summary", "all" },
+        );
         return ctr.stderr();
+    }
+
+    /// Fail if any workflow step refers to an action without a full commit SHA.
+    pub fn pins(
+        self: *const ShieldcnModule,
+        ctx: *dagger.module.Context,
+        src: dagger.Directory,
+    ) ![]const u8 {
+        _ = self;
+        var ctr = try tools.mountDir(try tools.baseImage(ctx), "/src", src);
+        ctr = try ctr.withWorkdir("/src", null);
+        ctr = try tools.run(ctr, &.{ "sh", "ci/scripts/check-pins.sh" });
+        return ctr.stdout();
     }
 
     /// Build a runnable Alpine container with the compiled binary.
@@ -59,111 +75,92 @@ const ShieldcnModule = struct {
         arch: []const u8,
     ) !dagger.Container {
         _ = self;
-
-        const target = if (std.mem.eql(u8, arch, "amd64"))
-            "x86_64-linux-musl"
+        const target: tools.Arch = if (std.mem.eql(u8, arch, "amd64"))
+            .x86_64
         else if (std.mem.eql(u8, arch, "aarch64"))
-            "aarch64-linux-musl"
+            .aarch64
         else
             return error.InvalidArch;
+        return compile.runtimeContainer(ctx, src, target);
+    }
 
-        const build_out = try buildForTarget(ctx, src, target);
-        const binary = try build_out.file("./bin/shieldcn");
+    /// The image from the Dockerfile for one platform, for example linux/arm64.
+    pub fn dockerImage(
+        self: *const ShieldcnModule,
+        ctx: *dagger.module.Context,
+        src: dagger.Directory,
+        platform: []const u8,
+    ) !dagger.Container {
+        _ = self;
+        _ = ctx;
+        return dockerfile.image(src, platform);
+    }
 
-        var base = try ctx.container();
-        base = try base.from(runtime_image, null);
-        base = try mountFile(base, "/usr/bin/shieldcn", binary);
-        base = try exec(base, &.{
-            "apk",
-            "add",
-            "--no-cache",
-            "freetype",
-            "sqlite-libs",
+    /// Run the Dockerfile image as a service and check its health endpoint.
+    pub fn dockerfileCheck(
+        self: *const ShieldcnModule,
+        ctx: *dagger.module.Context,
+        src: dagger.Directory,
+        platform: []const u8,
+    ) ![]const u8 {
+        _ = self;
+        return dockerfile.check(ctx, src, platform);
+    }
+
+    /// Signed apk packages for both architectures and the public key.
+    pub fn packages(
+        self: *const ShieldcnModule,
+        ctx: *dagger.module.Context,
+        src: dagger.Directory,
+    ) !dagger.Directory {
+        _ = self;
+        return release_steps.packages(ctx, src);
+    }
+
+    /// Rehearse a release against a registry that only exists in the engine.
+    pub fn releaseCheck(
+        self: *const ShieldcnModule,
+        ctx: *dagger.module.Context,
+        src: dagger.Directory,
+    ) !dagger.Directory {
+        _ = self;
+        return release_steps.rehearse(ctx, src);
+    }
+
+    /// Build the packages and push the image. Returns the release files and
+    /// image-ref.txt, the pushed image by digest.
+    pub fn release(
+        self: *const ShieldcnModule,
+        ctx: *dagger.module.Context,
+        src: dagger.Directory,
+        repository: []const u8,
+        tag: []const u8,
+        user: []const u8,
+        token: dagger.Secret,
+    ) !dagger.Directory {
+        _ = self;
+        return release_steps.release(ctx, src, .{
+            .repository = repository,
+            .tag = tag,
+            .login = .{ .user = user, .token = token },
         });
-        base = try base.withEntrypoint(&.{"/usr/bin/shieldcn"}, null);
+    }
 
-        return base;
+    /// Sign a pushed image by digest, keyless, with the CI job's OIDC token.
+    pub fn sign(
+        self: *const ShieldcnModule,
+        ctx: *dagger.module.Context,
+        image_ref: []const u8,
+        user: []const u8,
+        token: dagger.Secret,
+        oidc_url: dagger.Secret,
+        oidc_token: dagger.Secret,
+    ) ![]const u8 {
+        _ = self;
+        const login: release_steps.Login = .{ .user = user, .token = token };
+        return release_steps.sign(ctx, image_ref, login, oidc_url, oidc_token);
     }
 };
-
-fn exec(ctr: dagger.Container, args: []const []const u8) !dagger.Container {
-    return ctr.withExec(args, null, null, null, null, null, null, null, null, null, null);
-}
-
-fn mountDir(ctr: dagger.Container, path: []const u8, dir: dagger.Directory) !dagger.Container {
-    const dir_id = try dir.id();
-    return ctr.withDirectory(path, dir_id.value, null, null, null, null, null, null);
-}
-
-fn mountFile(ctr: dagger.Container, path: []const u8, file: dagger.File) !dagger.Container {
-    const file_id = try file.id();
-    return ctr.withFile(path, file_id.value, null, null, null);
-}
-
-/// Build for a musl target and return the `zig-out` directory.
-fn buildForTarget(
-    ctx: *dagger.module.Context,
-    src: dagger.Directory,
-    target: []const u8,
-) !dagger.Directory {
-    const ctr = try buildContainer(ctx, src, target);
-    return ctr.directory("./zig-out", null);
-}
-
-/// Return a container with Zig installed and a writable copy of the source.
-fn sourceContainer(ctx: *dagger.module.Context, src: dagger.Directory) !dagger.Container {
-    var ctr = try ctx.container();
-    ctr = try ctr.from(base_image, null);
-
-    ctr = try exec(ctr, &.{
-        "sh",
-        "-c",
-        "apk add --no-cache curl tar xz git ca-certificates && " ++
-            "ARCH=$(uname -m) && " ++
-            "if [ \"$ARCH\" = \"x86_64\" ]; then ZIG_ARCH=\"x86_64\"; " ++
-            "elif [ \"$ARCH\" = \"aarch64\" ]; then ZIG_ARCH=\"aarch64\"; " ++
-            "else echo \"Unsupported architecture: $ARCH\" && exit 1; " ++
-            "fi && " ++
-            "curl -L https://ziglang.org/download/" ++ zig_version ++ "/zig-${ZIG_ARCH}-linux-" ++ zig_version ++ ".tar.xz | tar -xJ -C /usr/local && " ++
-            "ln -s /usr/local/zig-${ZIG_ARCH}-linux-" ++ zig_version ++ "/zig /usr/local/bin/zig && " ++
-            "zig version",
-    });
-
-    ctr = try mountDir(ctr, "/src-ro", src);
-    ctr = try ctr.withWorkdir("/src-ro", null);
-
-    ctr = try exec(ctr, &.{
-        "sh",
-        "-c",
-        "mkdir -p /tmp/build && cd /src-ro && tar cf - . | (cd /tmp/build && tar xf -) && rm -rf /tmp/build/zig-out && echo copied",
-    });
-    return ctr.withWorkdir("/tmp/build", null);
-}
-
-/// Run the build. Pass `null` for target to run `zig build check` instead.
-fn buildContainer(
-    ctx: *dagger.module.Context,
-    src: dagger.Directory,
-    target: ?[]const u8,
-) !dagger.Container {
-    const ctr = try sourceContainer(ctx, src);
-
-    const args: []const []const u8 = if (target) |t| b: {
-        const target_arg = try std.fmt.allocPrint(ctx.allocator(), "-Dtarget={s}", .{t});
-        break :b &.{
-            "zig",
-            "build",
-            "-Doptimize=ReleaseFast",
-            target_arg,
-        };
-    } else &.{
-        "zig",
-        "build",
-        "check",
-    };
-
-    return exec(ctr, args);
-}
 
 pub fn main(init: std.process.Init) !void {
     return dagger.module.serve(init, ShieldcnModule{});

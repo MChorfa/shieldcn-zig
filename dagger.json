@@ -1,7 +1,7 @@
 {
   "name": "shieldcn-ci",
-  "engineVersion": "v0.21.9",
-  "sdk": "github.com/MChorfa/dagger-zig/sdk@v0.4.0",
+  "engineVersion": "v0.21.12",
+  "sdk": "github.com/MChorfa/dagger-zig/sdk@bd8e0a7611e30d4f6b5d9052fe7fe512c0442eda",
   "source": ".",
   "exclude": [
     ".git",
