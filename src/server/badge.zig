@@ -14,7 +14,7 @@ const badge_style = @import("badge_style.zig");
 /// shieldcn-zig — server/badge.zig
 /// One badge request: route, provider data, look, icon, then SVG, PNG or JSON.
 ///
-/// Sets the status, provider and format of `record`; the caller prints it.
+/// Sets the status of `record`; the caller prints it.
 pub fn serve(ctx: providers.Context, fd: i32, path: []const u8, record: *audit.AuditRecord) !void {
     const allocator = ctx.allocator;
     var route = router.parseBadgePath(allocator, path) catch {
@@ -23,8 +23,6 @@ pub fn serve(ctx: providers.Context, fd: i32, path: []const u8, record: *audit.A
         return;
     };
     defer route.deinit(allocator);
-    record.provider = route.provider;
-    record.format = route.format;
 
     if (std.mem.eql(u8, route.provider, "group")) return badge_group.serve(allocator, fd, route, record);
 

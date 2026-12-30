@@ -94,6 +94,7 @@ test {
     _ = @import("server/params.zig");
     _ = @import("server/router.zig");
     _ = @import("server/http.zig");
+    _ = @import("server/socket_test.zig");
     _ = @import("providers/static.zig");
     _ = @import("providers/npm.zig");
     _ = @import("providers/github.zig");

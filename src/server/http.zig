@@ -122,7 +122,6 @@ pub const Server = struct {
             return;
         }
         if (std.mem.eql(u8, line.path, "/health")) {
-            record.provider = "health";
             response.respond(client_fd, 200, "application/json", "{\"status\":\"ok\"}");
             return;
         }
@@ -160,7 +159,6 @@ pub const Server = struct {
         };
         defer parsed.deinit();
 
-        record.provider = "memo";
         self.lock.lockUncancelable(self.io);
         defer self.lock.unlock(self.io);
         self.memo_store.set(key, parsed.value.label, parsed.value.value, parsed.value.color, null, null) catch {
