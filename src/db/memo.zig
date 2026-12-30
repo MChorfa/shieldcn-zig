@@ -8,7 +8,6 @@ pub const MemoEntry = struct {
     value: []const u8,
     color: ?[]const u8,
     link: ?[]const u8,
-    created_at: i64,
     expires_at: ?i64,
 };
 
@@ -87,7 +86,6 @@ pub const MemoStore = struct {
             .value = owned_value,
             .color = owned_color,
             .link = owned_link,
-            .created_at = now,
             .expires_at = expires,
         });
     }
@@ -110,39 +108,6 @@ pub const MemoStore = struct {
         }
 
         return entry;
-    }
-
-    /// Delete a memo badge by key.
-    pub fn delete(self: *MemoStore, key: []const u8) void {
-        const entry = self.entries.get(key) orelse return;
-        _ = self.entries.remove(key);
-        self.allocator.free(entry.key);
-        self.allocator.free(entry.label);
-        self.allocator.free(entry.value);
-        if (entry.color) |c| self.allocator.free(c);
-        if (entry.link) |l| self.allocator.free(l);
-    }
-
-    /// Prune all expired entries.
-    pub fn prune(self: *MemoStore) void {
-        const now = nowSeconds();
-        var keys_to_remove: std.ArrayList([]const u8) = .empty;
-        defer keys_to_remove.deinit(self.allocator);
-
-        var it = self.entries.iterator();
-        while (it.next()) |kv| {
-            if (kv.value_ptr.expires_at) |exp| {
-                if (now > exp) {
-                    const k = self.allocator.dupe(u8, kv.key_ptr.*) catch continue;
-                    keys_to_remove.append(self.allocator, k) catch continue;
-                }
-            }
-        }
-
-        for (keys_to_remove.items) |key| {
-            self.delete(key);
-            self.allocator.free(key);
-        }
     }
 };
 
@@ -178,17 +143,6 @@ test "MemoStore expiration" {
 
     const entry = store.get("test/expired");
     try std.testing.expectEqual(null, entry);
-}
-
-test "MemoStore delete" {
-    const allocator = std.testing.allocator;
-    var store = MemoStore.init(allocator);
-    defer store.deinit();
-
-    try store.set("npm/react", "npm", "v18.2.0", null, null, null);
-    store.delete("npm/react");
-
-    try std.testing.expectEqual(null, store.get("npm/react"));
 }
 
 test "a full store refuses new keys and still updates old ones" {

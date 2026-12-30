@@ -2,9 +2,7 @@ const std = @import("std");
 const types = @import("../core/types.zig");
 const fetch = @import("fetch.zig");
 const fmt = @import("../util/format.zig");
-
-/// The most contributors GitHub returns at once.
-const contributors_page = 100;
+const json = @import("json.zig");
 
 /// shieldcn-zig — providers/github.zig
 /// GitHub API client: stars, forks, issues, pulls, release, commits, contributors.
@@ -33,17 +31,19 @@ pub fn getGitHubStars(
 
     const body = try fetch.providerFetch(allocator, "github", url, 3600, token, io);
     defer allocator.free(body);
+    return starsBadge(allocator, owner, repo, body);
+}
 
+fn starsBadge(allocator: std.mem.Allocator, owner: []const u8, repo: []const u8, body: []const u8) !?types.BadgeData {
     const parsed = try std.json.parseFromSlice(std.json.Value, allocator, body, .{});
     defer parsed.deinit();
 
-    const stars = parsed.value.object.get("stargazers_count") orelse return null;
-    if (stars != .integer) return null;
+    const stars = json.count(json.member(parsed.value, "stargazers_count")) orelse return null;
 
     const link = try std.fmt.allocPrint(allocator, "https://github.com/{s}/{s}/stargazers", .{ owner, repo });
 
     var buf: [64]u8 = undefined;
-    const formatted = fmt.formatCount(@intCast(stars.integer), &buf);
+    const formatted = fmt.formatCount(stars, &buf);
 
     return types.BadgeData{
         .label = "stars",
@@ -71,17 +71,19 @@ pub fn getGitHubForks(
 
     const body = try fetch.providerFetch(allocator, "github", url, 3600, token, io);
     defer allocator.free(body);
+    return forksBadge(allocator, owner, repo, body);
+}
 
+fn forksBadge(allocator: std.mem.Allocator, owner: []const u8, repo: []const u8, body: []const u8) !?types.BadgeData {
     const parsed = try std.json.parseFromSlice(std.json.Value, allocator, body, .{});
     defer parsed.deinit();
 
-    const forks = parsed.value.object.get("forks_count") orelse return null;
-    if (forks != .integer) return null;
+    const forks = json.count(json.member(parsed.value, "forks_count")) orelse return null;
 
     const link = try std.fmt.allocPrint(allocator, "https://github.com/{s}/{s}/network/members", .{ owner, repo });
 
     var buf: [64]u8 = undefined;
-    const formatted = fmt.formatCount(@intCast(forks.integer), &buf);
+    const formatted = fmt.formatCount(forks, &buf);
 
     return types.BadgeData{
         .label = "forks",
@@ -160,15 +162,6 @@ fn searchTotal(allocator: std.mem.Allocator, body: []const u8) !?u64 {
     return if (parsed.value.incomplete_results) null else parsed.value.total_count;
 }
 
-/// One page is enough to tell a small project's number. Past that, say "100+" and not a wrong one.
-fn contributorsText(allocator: std.mem.Allocator, body: []const u8, buf: []u8) !?[]const u8 {
-    const parsed = try std.json.parseFromSlice(std.json.Value, allocator, body, .{});
-    defer parsed.deinit();
-    if (parsed.value != .array) return null;
-    const count = parsed.value.array.items.len;
-    return if (count >= contributors_page) std.fmt.comptimePrint("{d}+", .{contributors_page}) else fmt.formatCount(count, buf);
-}
-
 pub fn getGitHubRelease(
     allocator: std.mem.Allocator,
     owner: []const u8,
@@ -185,20 +178,20 @@ pub fn getGitHubRelease(
 
     const body = try fetch.providerFetch(allocator, "github", url, 3600, token, io);
     defer allocator.free(body);
+    return releaseBadge(allocator, body);
+}
 
+fn releaseBadge(allocator: std.mem.Allocator, body: []const u8) !?types.BadgeData {
     const parsed = try std.json.parseFromSlice(std.json.Value, allocator, body, .{});
     defer parsed.deinit();
 
-    const tag_name = parsed.value.object.get("tag_name") orelse return null;
-    if (tag_name != .string) return null;
-
-    const html_url = parsed.value.object.get("html_url") orelse return null;
-    if (html_url != .string) return null;
+    const tag_name = json.string(json.member(parsed.value, "tag_name")) orelse return null;
+    const html_url = json.string(json.member(parsed.value, "html_url")) orelse return null;
 
     return types.BadgeData{
         .label = "release",
-        .value = try allocator.dupe(u8, tag_name.string),
-        .link = try allocator.dupe(u8, html_url.string),
+        .value = try allocator.dupe(u8, tag_name),
+        .link = try allocator.dupe(u8, html_url),
         .allocator = allocator,
         .owned_value = true,
         .owned_link = true,
@@ -221,15 +214,14 @@ pub fn getGitHubCommits(
 
     const body = try fetch.providerFetch(allocator, "github", url, 3600, token, io);
     defer allocator.free(body);
+    return commitsBadge(allocator, owner, repo, body);
+}
 
+fn commitsBadge(allocator: std.mem.Allocator, owner: []const u8, repo: []const u8, body: []const u8) !?types.BadgeData {
     const parsed = try std.json.parseFromSlice(std.json.Value, allocator, body, .{});
     defer parsed.deinit();
 
-    const commits = parsed.value.object.get("pushed_at") orelse return null;
-    if (commits != .string) return null;
-
-    // Parse the date and show relative time or just the date
-    const date = commits.string;
+    const date = json.string(json.member(parsed.value, "pushed_at")) orelse return null;
 
     const link = try std.fmt.allocPrint(allocator, "https://github.com/{s}/{s}/commits", .{ owner, repo });
 
@@ -253,7 +245,7 @@ pub fn getGitHubContributors(
     const url = try std.fmt.allocPrint(
         allocator,
         "https://api.github.com/repos/{s}/{s}/contributors?per_page={d}",
-        .{ owner, repo, contributors_page },
+        .{ owner, repo, json.page_size },
     );
     defer allocator.free(url);
 
@@ -261,7 +253,7 @@ pub fn getGitHubContributors(
     defer allocator.free(body);
 
     var buf: [64]u8 = undefined;
-    const formatted = try contributorsText(allocator, body, &buf) orelse return null;
+    const formatted = try json.pageCountText(allocator, body, &buf) orelse return null;
 
     const link = try std.fmt.allocPrint(allocator, "https://github.com/{s}/{s}/graphs/contributors", .{ owner, repo });
 
@@ -296,8 +288,24 @@ test "issues and pulls are counted apart" {
 test "contributors are counted, and a full page says so" {
     const a = std.testing.allocator;
     var buf: [64]u8 = undefined;
-    try std.testing.expectEqualStrings("3", (try contributorsText(a, "[{\"id\":1},{\"id\":2},{\"id\":3}]", &buf)).?);
-    try std.testing.expectEqualStrings("99", (try contributorsText(a, "[" ++ "0," ** 98 ++ "0]", &buf)).?);
-    try std.testing.expectEqualStrings("100+", (try contributorsText(a, "[" ++ "0," ** 99 ++ "0]", &buf)).?);
-    try std.testing.expectEqual(null, try contributorsText(a, "{\"message\":\"Not Found\"}", &buf));
+    try std.testing.expectEqualStrings("3", (try json.pageCountText(a, "[{\"id\":1},{\"id\":2},{\"id\":3}]", &buf)).?);
+    try std.testing.expectEqualStrings("99", (try json.pageCountText(a, "[" ++ "0," ** 98 ++ "0]", &buf)).?);
+    try std.testing.expectEqualStrings("100+", (try json.pageCountText(a, "[" ++ "0," ** 99 ++ "0]", &buf)).?);
+    try std.testing.expectEqual(null, try json.pageCountText(a, "{\"message\":\"Not Found\"}", &buf));
+}
+
+test "a GitHub answer of the wrong shape is no badge" {
+    const a = std.testing.allocator;
+    for (json.never_a_badge ++ [_][]const u8{"[]"}) |body| {
+        try json.expectNoBadge(starsBadge(a, "o", "r", body));
+        try json.expectNoBadge(forksBadge(a, "o", "r", body));
+        try json.expectNoBadge(releaseBadge(a, body));
+        try json.expectNoBadge(commitsBadge(a, "o", "r", body));
+    }
+    try json.expectNoBadge(starsBadge(a, "o", "r", "{\"stargazers_count\":-1}"));
+    try json.expectNoBadge(forksBadge(a, "o", "r", "{\"forks_count\":-1}"));
+    try json.expectNoBadge(releaseBadge(a, "{\"tag_name\":5,\"html_url\":\"x\"}"));
+    try json.expectNoBadge(commitsBadge(a, "o", "r", "{\"pushed_at\":5}"));
+    const negative = "{\"total_count\":-1,\"incomplete_results\":false}";
+    try std.testing.expect(std.meta.isError(searchTotal(a, negative)));
 }

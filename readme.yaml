@@ -2,7 +2,7 @@ contract: 1
 name: shieldcn-zig
 kind: service
 summary: "Draws README badges as SVG, PNG or JSON on your own machine, so a page view never calls a badge service."
-stage: { is: experiment, means: "Routes follow shieldcn. Live provider badges have no automated test yet." }
+stage: { is: experiment, means: "Routes follow shieldcn. Live provider badges are not checked against the real services in CI." }
 use_when:
   - "Your repository is private or offline and a public badge service cannot reach it"
   - "A build should draw a badge from its own result and commit the file"
@@ -43,7 +43,7 @@ tasks:
     see: '"label":"deploy","message":"blue"'
 claims:
   - id: unit-tests
-    says: "The unit tests pass. They cover accents, contrast, text in PNGs, hostile colors and the host list."
+    says: "The unit tests pass. They cover accents, contrast, PNGs, hostile colors, the host list and providers that fail."
     by: tested
     run: "zig build test --system zig-pkg -Doptimize=ReleaseSafe --summary all"
     count: '(\d+)/\d+ tests passed'
@@ -58,12 +58,11 @@ claims:
     count: '(\d+) HTTP 200'
     badge: requests
 limits:
-  - "Live GitHub, GitLab and npm badges have no automated test. They were tried by hand against the real services, without a token."
+  - "GitHub, GitLab and npm badges are tested with sample answers and a local server. The real services were tried by hand, without a token."
   - "There is no TLS or login. Anyone who can reach the server can store memo values. Put a proxy in front of it."
-  - "Text is limited to Western European characters. Others, and accents typed as separate marks, show as `?`."
-  - "`gradient` is ignored."
+  - "Text is limited to Western European characters. Others show as `?`."
   - "The release workflow signs images with cosign but makes no SLSA provenance."
-  - "The `Dockerfile` and the Dagger `test` function were changed and have not been run since."
+  - "The `Dockerfile` was changed and has not been built since."
 links:
   - { to: "docs/reference.md", for: "Every route and query parameter" }
   - { to: "docs/traceability.md", for: "What protects what, and which test shows it" }

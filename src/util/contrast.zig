@@ -47,24 +47,6 @@ pub fn contrastRatio(bg: hex.Rgb, fg: hex.Rgb) f32 {
     return (lighter + 0.05) / (darker + 0.05);
 }
 
-/// Check if two colors meet a specific WCAG 2.1 level.
-pub fn meetsLevel(bg: hex.Rgb, fg: hex.Rgb, level: WcagLevel) bool {
-    const ratio = contrastRatio(bg, fg);
-    return switch (level) {
-        .aa_normal => ratio >= 4.5,
-        .aa_large => ratio >= 3.0,
-        .aaa_normal => ratio >= 7.0,
-        .aaa_large => ratio >= 4.5,
-    };
-}
-
-pub const WcagLevel = enum {
-    aa_normal,
-    aa_large,
-    aaa_normal,
-    aaa_large,
-};
-
 // ------------------------------------------------------------------
 // WCAG 3.0 APCA (Accessible Perceptual Contrast Algorithm)
 // Implementation based on the APCA W3 specification (Myndex/Silver).
@@ -126,21 +108,6 @@ pub fn apcaAbs(bg: hex.Rgb, fg: hex.Rgb) f32 {
     return @abs(apca(bg, fg));
 }
 
-/// Check APCA against WCAG 3.0 recommended thresholds.
-pub fn apcaMeetsThreshold(bg: hex.Rgb, fg: hex.Rgb, threshold: f32) bool {
-    return apcaAbs(bg, fg) >= threshold;
-}
-
-/// WCAG 3.0 APCA threshold constants for common text sizes.
-pub const APCA_THRESHOLD = struct {
-    pub const excellent: f32 = 90.0; // best for small text
-    pub const body_text: f32 = 75.0; // preferred for body text
-    pub const large_text: f32 = 65.0; // 18pt+ / 24px+ bold
-    pub const non_body: f32 = 60.0; // minimum for non-body / UI labels
-    pub const ui_components: f32 = 50.0; // UI components minimum
-    pub const non_text: f32 = 15.0; // decorative only
-};
-
 // ------------------------------------------------------------------
 // Auto-foreground: pick black or white based on contrast
 // ------------------------------------------------------------------
@@ -184,12 +151,6 @@ test "contrastRatio same color is 1.0" {
     try std.testing.expectApproxEqAbs(@as(f32, 1.0), contrastRatio(gray, gray), 0.01);
 }
 
-test "meetsLevel AA normal" {
-    const white = hex.Rgb{ .r = 255, .g = 255, .b = 255 };
-    const dark_gray = hex.Rgb{ .r = 64, .g = 64, .b = 64 };
-    try std.testing.expect(meetsLevel(white, dark_gray, .aa_normal));
-}
-
 test "apca white vs black" {
     const white = hex.Rgb{ .r = 255, .g = 255, .b = 255 };
     const black = hex.Rgb{ .r = 0, .g = 0, .b = 0 };
@@ -225,54 +186,55 @@ test "autoForeground picks dark on light" {
 }
 
 // WCAG 3.0 compliance tests — shade-800 colors must meet |Lc| >= 60
+const non_body_lc: f32 = 60.0; // minimum for non-body text and UI labels
 
 test "WCAG 3.0: shade-800 green passes APCA non-body threshold" {
     const green800 = hex.parseHex("#166534").?;
     const white = hex.Rgb{ .r = 255, .g = 255, .b = 255 };
-    try std.testing.expect(apcaMeetsThreshold(green800, white, APCA_THRESHOLD.non_body));
+    try std.testing.expect(apcaAbs(green800, white) >= non_body_lc);
 }
 
 test "WCAG 3.0: shade-800 blue passes APCA non-body threshold" {
     const blue800 = hex.parseHex("#1e40af").?;
     const white = hex.Rgb{ .r = 255, .g = 255, .b = 255 };
-    try std.testing.expect(apcaMeetsThreshold(blue800, white, APCA_THRESHOLD.non_body));
+    try std.testing.expect(apcaAbs(blue800, white) >= non_body_lc);
 }
 
 test "WCAG 3.0: shade-800 red passes APCA non-body threshold" {
     const red800 = hex.parseHex("#991b1b").?;
     const white = hex.Rgb{ .r = 255, .g = 255, .b = 255 };
-    try std.testing.expect(apcaMeetsThreshold(red800, white, APCA_THRESHOLD.non_body));
+    try std.testing.expect(apcaAbs(red800, white) >= non_body_lc);
 }
 
 test "WCAG 3.0: shade-800 orange passes APCA non-body threshold" {
     const orange800 = hex.parseHex("#9a3412").?;
     const white = hex.Rgb{ .r = 255, .g = 255, .b = 255 };
-    try std.testing.expect(apcaMeetsThreshold(orange800, white, APCA_THRESHOLD.non_body));
+    try std.testing.expect(apcaAbs(orange800, white) >= non_body_lc);
 }
 
 test "WCAG 3.0: shade-800 yellow passes APCA non-body threshold" {
     const yellow800 = hex.parseHex("#92400e").?;
     const white = hex.Rgb{ .r = 255, .g = 255, .b = 255 };
-    try std.testing.expect(apcaMeetsThreshold(yellow800, white, APCA_THRESHOLD.non_body));
+    try std.testing.expect(apcaAbs(yellow800, white) >= non_body_lc);
 }
 
 test "WCAG 3.0: shade-800 purple passes APCA non-body threshold" {
     const purple800 = hex.parseHex("#6b21a8").?;
     const white = hex.Rgb{ .r = 255, .g = 255, .b = 255 };
-    try std.testing.expect(apcaMeetsThreshold(purple800, white, APCA_THRESHOLD.non_body));
+    try std.testing.expect(apcaAbs(purple800, white) >= non_body_lc);
 }
 
 test "WCAG 3.0: shade-800 gray passes APCA non-body threshold" {
     const gray800 = hex.parseHex("#1f2937").?;
     const white = hex.Rgb{ .r = 255, .g = 255, .b = 255 };
-    try std.testing.expect(apcaMeetsThreshold(gray800, white, APCA_THRESHOLD.non_body));
+    try std.testing.expect(apcaAbs(gray800, white) >= non_body_lc);
 }
 
 test "WCAG 3.0: shade-600 green FAILS APCA non-body threshold" {
     // This documents why wcag=3 mode exists — shade-600 doesn't pass
     const green600 = hex.parseHex("#16a34a").?;
     const white = hex.Rgb{ .r = 255, .g = 255, .b = 255 };
-    try std.testing.expect(!apcaMeetsThreshold(green600, white, APCA_THRESHOLD.non_body));
+    try std.testing.expect(apcaAbs(green600, white) < non_body_lc);
 }
 
 test "autoForegroundApca picks white on shade-800 colors" {

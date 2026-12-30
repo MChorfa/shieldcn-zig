@@ -1,7 +1,7 @@
 const std = @import("std");
 
 /// shieldcn-zig — util/hex.zig
-/// Hex color parsing, luminance, contrast, and manipulation.
+/// Hex color parsing and luminance.
 
 // ------------------------------------------------------------------
 // RGB struct
@@ -11,12 +11,6 @@ pub const Rgb = struct {
     r: u8,
     g: u8,
     b: u8,
-
-    pub fn toHex(self: Rgb, buf: []u8) []const u8 {
-        std.debug.assert(buf.len >= 7);
-        _ = std.fmt.bufPrint(buf, "#{x:0>2}{x:0>2}{x:0>2}", .{ self.r, self.g, self.b }) catch unreachable;
-        return buf[0..7];
-    }
 };
 
 // ------------------------------------------------------------------
@@ -61,33 +55,10 @@ pub fn isLight(rgb: Rgb) bool {
 }
 
 // ------------------------------------------------------------------
-// Darken a color by mixing toward black
-// amount: 0 = unchanged, 1 = fully black
-// ------------------------------------------------------------------
-
-pub fn darken(rgb: Rgb, amount: f32) Rgb {
-    const clamped = std.math.clamp(amount, 0.0, 1.0);
-    const factor = 1.0 - clamped;
-    return .{
-        .r = @intFromFloat(@round(@as(f32, @floatFromInt(rgb.r)) * factor)),
-        .g = @intFromFloat(@round(@as(f32, @floatFromInt(rgb.g)) * factor)),
-        .b = @intFromFloat(@round(@as(f32, @floatFromInt(rgb.b)) * factor)),
-    };
-}
-
-// ------------------------------------------------------------------
-// Ensure light-mode contrast: darken colors that are too light
-// ------------------------------------------------------------------
-
-pub fn ensureLightModeContrast(rgb: Rgb) Rgb {
-    if (!isLight(rgb)) return rgb;
-    return darken(rgb, 0.35);
-}
-
-// ------------------------------------------------------------------
 // Gradient foreground: average luminance across stops
 // ------------------------------------------------------------------
 
+/// Upstream's rule: only light gradients get dark text.
 pub fn gradientFg(gradient_stops: []const Rgb) []const u8 {
     if (gradient_stops.len == 0) return "#ffffff";
     var total: f32 = 0;
@@ -131,15 +102,10 @@ test "isLight threshold" {
     try std.testing.expect(!isLight(parseHex("#18181b").?));
 }
 
-test "darken" {
-    const red = parseHex("#ff0000").?;
-    const dark_red = darken(red, 0.5);
-    try std.testing.expectEqual(@as(u8, 128), dark_red.r);
-    try std.testing.expectEqual(@as(u8, 0), dark_red.g);
-}
-
-test "Rgb.toHex" {
-    var buf: [8]u8 = undefined;
-    const hex = (Rgb{ .r = 39, .g = 39, .b = 42 }).toHex(&buf);
-    try std.testing.expectEqualStrings("#27272a", hex);
+test "gradientFg is dark only on light gradients" {
+    const white = parseHex("#ffffff").?;
+    const black = parseHex("#000000").?;
+    try std.testing.expectEqualStrings("#18181b", gradientFg(&.{ white, white, parseHex("#888888").? }));
+    // The average of white and black is 0.5, below the 0.7 threshold.
+    try std.testing.expectEqualStrings("#ffffff", gradientFg(&.{ white, black }));
 }

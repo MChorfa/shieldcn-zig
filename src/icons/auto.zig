@@ -1,5 +1,4 @@
 const std = @import("std");
-const resolver = @import("resolver.zig");
 
 /// shieldcn-zig — icons/auto.zig
 /// Auto-icon resolution: maps (provider, topic) → icon slug or inline path.
@@ -83,43 +82,6 @@ pub fn resolveAutoIcon(provider: []const u8, topic: ?[]const u8) ?AutoIconResult
         }
         return .{ .embedded_slug = "github" };
     }
-    return null;
-}
-
-/// Full resolution: given provider, topic, and user-supplied logo param,
-/// return the SVG path data for the icon (or null if no icon).
-/// `dark_mode` controls which embedded variant to try.
-pub fn resolveIconPath(
-    provider: []const u8,
-    topic: ?[]const u8,
-    user_logo: ?[]const u8,
-    dark_mode: bool,
-) ?[]const u8 {
-    // 1. User-supplied logo takes precedence
-    if (user_logo) |logo| {
-        // Try embedded first
-        if (resolver.resolveIcon(logo, dark_mode)) |_| {
-            // Caller will handle embedded SVG extraction; return the slug
-            // so the caller knows to use the embedded path.
-            // For now, return the inline path if it exists, else null
-            // (embedded icons need SVG parsing which is handled elsewhere).
-            if (getInlineIcon(logo)) |path| return path;
-            return null; // embedded — handled by caller
-        }
-        // Try inline
-        if (getInlineIcon(logo)) |path| return path;
-        return null;
-    }
-
-    // 2. Auto-icon based on provider/topic
-    if (resolveAutoIcon(provider, topic)) |result| {
-        if (result.inline_slug) |slug| {
-            if (getInlineIcon(slug)) |path| return path;
-        }
-        // embedded_slug is handled by the caller (needs SVG path extraction)
-        return null;
-    }
-
     return null;
 }
 

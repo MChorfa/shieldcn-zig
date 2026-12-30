@@ -1,6 +1,5 @@
 const std = @import("std");
 const types = @import("../core/types.zig");
-const tokens = @import("tokens.zig");
 const hex_util = @import("../util/hex.zig");
 const contrast = @import("../util/contrast.zig");
 
@@ -111,45 +110,6 @@ fn getPalette(theme: ThemeName) ThemePalette {
 }
 
 // ------------------------------------------------------------------
-// WCAG 3.0 / contrast validation
-// ------------------------------------------------------------------
-
-/// Validate that all foreground/background pairs in a palette meet
-/// the given WCAG 2.1 level. Returns the first failing pair, or null if all pass.
-pub fn validatePalette(palette: ThemePalette, level: contrast.WcagLevel) ?[]const u8 {
-    if (checkPair(palette.primary, palette.primary_foreground, level)) return "primary";
-    if (checkPair(palette.secondary, palette.secondary_foreground, level)) return "secondary";
-    if (checkPair(palette.destructive, palette.destructive_foreground, level)) return "destructive";
-    if (checkPair(palette.accent, palette.accent_foreground, level)) return "accent";
-    if (checkPair(palette.background, palette.foreground, level)) return "background/foreground";
-    return null;
-}
-
-fn checkPair(bg_hex: []const u8, fg_hex: []const u8, level: contrast.WcagLevel) bool {
-    const bg = hex_util.parseHex(bg_hex) orelse return false;
-    const fg = hex_util.parseHex(fg_hex) orelse return false;
-    return !contrast.meetsLevel(bg, fg, level);
-}
-
-/// Auto-correct a palette to meet WCAG AA by adjusting foreground colors.
-/// Mutates the palette in-place.
-pub fn autoCorrectPalette(palette: *ThemePalette) void {
-    correctFg(&palette.primary_foreground, palette.primary);
-    correctFg(&palette.secondary_foreground, palette.secondary);
-    correctFg(&palette.destructive_foreground, palette.destructive);
-    correctFg(&palette.accent_foreground, palette.accent);
-    correctFg(&palette.foreground, palette.background);
-}
-
-fn correctFg(fg_ptr: *[]const u8, bg_hex: []const u8) void {
-    const bg = hex_util.parseHex(bg_hex) orelse return;
-    const fg = hex_util.parseHex(fg_ptr.*) orelse return;
-    if (!contrast.meetsLevel(bg, fg, .aa_normal)) {
-        fg_ptr.* = contrast.autoForeground(bg);
-    }
-}
-
-// ------------------------------------------------------------------
 // Resolve badge colors
 // ------------------------------------------------------------------
 
@@ -191,10 +151,14 @@ pub fn resolveTheme(
     return result;
 }
 
-/// Resolve button style from variant + palette (replaces tokens.getButtonStyle)
-fn resolveButtonStyle(variant: types.BadgeStyle, palette: *const ThemePalette, custom_color: ?[]const u8) tokens.ButtonStyle {
-    const radius: u32 = 6;
+const ButtonStyle = struct {
+    bg: []const u8,
+    fg: []const u8,
+    border: ?[]const u8,
+};
 
+/// Resolve button style from variant + palette.
+fn resolveButtonStyle(variant: types.BadgeStyle, palette: *const ThemePalette, custom_color: ?[]const u8) ButtonStyle {
     return switch (variant) {
         // default: light badge with dark text (upstream shieldcn default).
         // Maps to shadcn primary: bg=#fafafa, fg=#18181b (dark theme).
@@ -202,7 +166,6 @@ fn resolveButtonStyle(variant: types.BadgeStyle, palette: *const ThemePalette, c
             .bg = palette.primary,
             .fg = palette.primary_foreground,
             .border = null,
-            .border_radius = radius,
         },
         // secondary: dark badge with light text (shadcn secondary button).
         // Maps to shadcn secondary: bg=#27272a, fg=#fafafa (dark theme).
@@ -210,25 +173,21 @@ fn resolveButtonStyle(variant: types.BadgeStyle, palette: *const ThemePalette, c
             .bg = palette.secondary,
             .fg = palette.secondary_foreground,
             .border = null,
-            .border_radius = radius,
         },
         .outline => .{
             .bg = palette.primary,
             .fg = palette.foreground,
             .border = "#3f3f46",
-            .border_radius = radius,
         },
         .ghost => .{
             .bg = "transparent",
             .fg = custom_color orelse palette.foreground,
             .border = null,
-            .border_radius = radius,
         },
         .destructive => .{
             .bg = palette.destructive,
             .fg = palette.destructive_foreground,
             .border = null,
-            .border_radius = radius,
         },
         .branded => blk: {
             const brand = custom_color orelse palette.primary;
@@ -239,66 +198,63 @@ fn resolveButtonStyle(variant: types.BadgeStyle, palette: *const ThemePalette, c
                 .bg = brand,
                 .fg = brand_fg,
                 .border = null,
-                .border_radius = radius,
             };
         },
     };
 }
 
 // ------------------------------------------------------------------
-// Convenience: resolve with defaults
-// ------------------------------------------------------------------
-
-pub fn resolveDefault(variant: types.BadgeStyle, mode: types.ColorMode) types.ResolvedColors {
-    return resolveTheme(variant, mode, null, null, null, null);
-}
-
-// ------------------------------------------------------------------
 // Tests
 // ------------------------------------------------------------------
 
-test "resolveDefault default dark" {
-    const colors = resolveDefault(.default, .dark);
+test "resolveTheme default dark" {
+    const colors = resolveTheme(.default, .dark, null, null, null, null);
     try std.testing.expectEqualStrings("#fafafa", colors.label_bg);
     try std.testing.expectEqualStrings("#18181b", colors.label_fg);
 }
 
-test "resolveDefault secondary dark" {
-    const colors = resolveDefault(.secondary, .dark);
+test "resolveTheme secondary dark" {
+    const colors = resolveTheme(.secondary, .dark, null, null, null, null);
     try std.testing.expectEqualStrings("#27272a", colors.label_bg);
     try std.testing.expectEqualStrings("#fafafa", colors.label_fg);
 }
 
-test "resolveDefault outline dark" {
-    const colors = resolveDefault(.outline, .dark);
+test "resolveTheme outline dark" {
+    const colors = resolveTheme(.outline, .dark, null, null, null, null);
     try std.testing.expectEqualStrings("#fafafa", colors.label_bg);
     try std.testing.expectEqualStrings("#3f3f46", colors.border.?);
 }
 
-test "resolveDefault branded with color" {
+test "resolveTheme branded with color" {
     const colors = resolveTheme(.branded, .dark, null, "#ff6b6b", null, null);
     try std.testing.expectEqualStrings("#ff6b6b", colors.label_bg);
     try std.testing.expectEqualStrings("#fff", colors.label_fg);
 }
 
-test "resolveDefault light mode" {
-    const colors = resolveDefault(.default, .light);
+test "resolveTheme light mode" {
+    const colors = resolveTheme(.default, .light, null, null, null, null);
     try std.testing.expectEqualStrings("#18181b", colors.label_bg);
     try std.testing.expectEqualStrings("#fafafa", colors.label_fg);
 }
 
 test "high-contrast theme meets AAA" {
-    const fail = validatePalette(high_contrast_theme, .aaa_normal);
-    try std.testing.expectEqual(null, fail);
+    const p = high_contrast_theme;
+    const pairs = [_][2][]const u8{
+        .{ p.primary, p.primary_foreground },
+        .{ p.secondary, p.secondary_foreground },
+        .{ p.destructive, p.destructive_foreground },
+        .{ p.accent, p.accent_foreground },
+        .{ p.background, p.foreground },
+    };
+    for (pairs) |pair| {
+        const bg = hex_util.parseHex(pair[0]).?;
+        const fg = hex_util.parseHex(pair[1]).?;
+        try std.testing.expect(contrast.contrastRatio(bg, fg) >= 7.0);
+    }
 }
 
-test "autoCorrect fixes low contrast" {
-    var palette = ThemePalette{
-        .primary = "#eeeeee",
-        .primary_foreground = "#fff",
-    };
-    autoCorrectPalette(&palette);
-    const bg = hex_util.parseHex("#eeeeee").?;
-    const fg = hex_util.parseHex(palette.primary_foreground).?;
-    try std.testing.expect(contrast.meetsLevel(bg, fg, .aa_normal));
+test "resolveTheme branded light color gets dark fg" {
+    const colors = resolveTheme(.branded, .dark, null, "#fafafa", null, null);
+    try std.testing.expectEqualStrings("#fafafa", colors.label_bg);
+    try std.testing.expectEqualStrings("#18181b", colors.label_fg);
 }

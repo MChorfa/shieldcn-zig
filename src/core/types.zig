@@ -1,4 +1,5 @@
 const std = @import("std");
+const hex_util = @import("../util/hex.zig");
 
 /// shieldcn-zig — core/types.zig
 /// Shared badge configuration and data types.
@@ -104,10 +105,30 @@ pub const ResolvedColors = struct {
 // Full badge render configuration
 // ------------------------------------------------------------------
 
-/// A single icon path with its own fill color (for embedded SVGs).
+/// A single icon path with its own paint (for embedded SVGs).
 pub const IconPathData = struct {
     d: []const u8,
+    /// Null takes the badge's icon color; "none" is not filled.
     fill: ?[]const u8 = null,
+    stroke: ?[]const u8 = null,
+    stroke_width: f32 = 1,
+    /// SVG transform list, applied inside the badge's own icon placement.
+    transform: []const u8 = "",
+    opacity: f32 = 1,
+};
+
+pub const max_gradient_stops = 8;
+
+/// A parsed `?gradient=`: validated colors, never the text of the URL.
+pub const Gradient = struct {
+    /// As in CSS: 0 points up, 90 points right.
+    angle: f32 = 90,
+    count: u8,
+    stops: [max_gradient_stops]hex_util.Rgb,
+
+    pub fn colors(self: *const Gradient) []const hex_util.Rgb {
+        return self.stops[0..self.count];
+    }
 };
 
 pub const BadgeConfig = struct {
@@ -147,7 +168,7 @@ pub const BadgeConfig = struct {
     mode: ColorMode = .dark,
     brand_color: ?[]const u8 = null,
     font: BadgeFont = .inter,
-    gradient: ?[]const u8 = null,
+    gradient: ?Gradient = null,
 };
 
 // ------------------------------------------------------------------

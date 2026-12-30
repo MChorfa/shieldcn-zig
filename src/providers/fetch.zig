@@ -1,4 +1,5 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const egress = @import("../net/egress.zig");
 const backoff = @import("../cache/backoff.zig");
 const lru = @import("../cache/lru.zig");
@@ -11,7 +12,6 @@ const lru = @import("../cache/lru.zig");
 ///   - a deadline, so a provider that never answers cannot hold a request open
 var cache: ?lru.LruCache = null;
 const max_cached = 512;
-const deadline_s = 5;
 const max_body = 4 << 20;
 
 /// Guards the cache and the backoff table. Never held during a network call.
@@ -31,6 +31,35 @@ pub fn deinit() void {
 
 pub const FetchError = error{ EgressBlocked, ProviderBackedOff, RequestFailed };
 
+/// What a fetch is allowed to do. The type is private, so the rest of the server can only
+/// get the shipped value, through providerFetch.
+const Policy = struct {
+    /// Says whether the first URL may be requested at all.
+    allows: *const fn (url: []const u8) bool,
+    deadline: std.Io.Duration,
+    /// False only in tests, which cause failures on purpose. The test runner fails a run
+    /// that logs an error.
+    log_failures: bool,
+};
+
+const shipped: Policy = .{
+    .allows = egress.isAllowedHost,
+    .deadline = .fromSeconds(5),
+    .log_failures = true,
+};
+
+/// Empty unless this is a test build, so shipped code cannot name another policy.
+pub const testing = if (builtin.is_test) struct {
+    pub const TestPolicy = Policy;
+    pub const shipped_policy = shipped;
+    pub const body_limit = max_body;
+    pub const fetch = fetchWith;
+} else struct {};
+
+fn logFailure(policy: Policy, comptime format: []const u8, args: anytype) void {
+    if (policy.log_failures) std.log.err(format, args) else std.log.debug(format, args);
+}
+
 const Response = struct { status: std.http.Status, body: []const u8 };
 const Reply = error{RequestFailed}!Response;
 const Race = union(enum) { reply: Reply, late: std.Io.Cancelable!void };
@@ -44,8 +73,20 @@ pub fn providerFetch(
     auth_token: ?[]const u8,
     io: std.Io,
 ) FetchError![]const u8 {
-    if (!egress.isAllowedHost(url)) {
-        std.log.err("Egress blocked: {s}", .{url});
+    return fetchWith(shipped, allocator, provider, url, ttl_seconds, auth_token, io);
+}
+
+fn fetchWith(
+    policy: Policy,
+    allocator: std.mem.Allocator,
+    provider: []const u8,
+    url: []const u8,
+    ttl_seconds: u32,
+    auth_token: ?[]const u8,
+    io: std.Io,
+) FetchError![]const u8 {
+    if (!policy.allows(url)) {
+        logFailure(policy, "Egress blocked: {s}", .{url});
         return FetchError.EgressBlocked;
     }
     {
@@ -60,8 +101,10 @@ pub fn providerFetch(
     // The request runs in its own task, so give it memory that no other thread uses.
     var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer arena.deinit();
-    const reply = race(arena.allocator(), url, auth_token, io) catch |err| {
-        if (err == error.Timeout) std.log.warn("Provider {s} did not answer within {d} s", .{ provider, deadline_s });
+    const reply = race(policy, arena.allocator(), url, auth_token, io) catch |err| {
+        if (err == error.Timeout and policy.log_failures) {
+            std.log.warn("Provider {s} did not answer within {f}", .{ provider, policy.deadline });
+        }
         lock.lockUncancelable(io);
         defer lock.unlock(io);
         if (err == error.Timeout) backoff.recordBackoff(provider);
@@ -77,11 +120,17 @@ pub fn providerFetch(
         return FetchError.ProviderBackedOff;
     }
     if (status.class() != .success) {
-        std.log.err("HTTP {d} for {s}", .{ @intFromEnum(status), url });
+        logFailure(policy, "HTTP {d} for {s}", .{ @intFromEnum(status), url });
         return FetchError.RequestFailed;
     }
 
     const body = allocator.dupe(u8, reply.body) catch return FetchError.RequestFailed;
+    remember(provider, url, body, ttl_seconds, io);
+    return body;
+}
+
+/// A success ends the provider's backoff, and the body is kept for later.
+fn remember(provider: []const u8, url: []const u8, body: []const u8, ttl_seconds: u32, io: std.Io) void {
     lock.lockUncancelable(io);
     defer lock.unlock(io);
     backoff.clearBackoff(provider);
@@ -89,32 +138,31 @@ pub fn providerFetch(
         const expires = lru.nowMillis() + @as(i64, ttl_seconds) * 1000;
         c.put(url, body, expires) catch |err| std.log.warn("not cached: {}", .{err});
     }
-    return body;
 }
 
 /// Run the request against the clock. Returns only when both tasks have stopped.
-fn race(arena: std.mem.Allocator, url: []const u8, token: ?[]const u8, io: std.Io) error{ Timeout, RequestFailed }!Response {
+fn race(policy: Policy, arena: std.mem.Allocator, url: []const u8, token: ?[]const u8, io: std.Io) error{ Timeout, RequestFailed }!Response {
     var results: [2]Race = undefined;
     var select = std.Io.Select(Race).init(io, &results);
     defer select.cancelDiscard(); // Nothing to free: both use the arena.
-    select.concurrent(.reply, request, .{ arena, url, token, io }) catch return error.RequestFailed;
-    select.concurrent(.late, std.Io.sleep, .{ io, .fromSeconds(deadline_s), .awake }) catch return error.RequestFailed;
+    select.concurrent(.reply, request, .{ policy, arena, url, token, io }) catch return error.RequestFailed;
+    select.concurrent(.late, std.Io.sleep, .{ io, policy.deadline, .awake }) catch return error.RequestFailed;
     return switch (select.await() catch return error.RequestFailed) {
         .reply => |r| r,
         .late => error.Timeout,
     };
 }
 
-fn request(arena: std.mem.Allocator, url: []const u8, token: ?[]const u8, io: std.Io) Reply {
-    const first = try get(arena, url, token, io);
+fn request(policy: Policy, arena: std.mem.Allocator, url: []const u8, token: ?[]const u8, io: std.Io) Reply {
+    const first = try get(policy, arena, url, token, io);
     if (token == null or first.status.class() != .redirect) return first;
     // Moved, for example a renamed repository. Follow it without the token.
-    return get(arena, url, null, io);
+    return get(policy, arena, url, null, io);
 }
 
-fn get(arena: std.mem.Allocator, url: []const u8, token: ?[]const u8, io: std.Io) Reply {
+fn get(policy: Policy, arena: std.mem.Allocator, url: []const u8, token: ?[]const u8, io: std.Io) Reply {
     return getOrFail(arena, url, token, io) catch |err| {
-        if (err != error.Canceled) std.log.err("HTTP fetch to {s} failed: {}", .{ url, err });
+        if (err != error.Canceled) logFailure(policy, "HTTP fetch to {s} failed: {}", .{ url, err });
         return error.RequestFailed;
     };
 }
@@ -141,6 +189,11 @@ fn getOrFail(arena: std.mem.Allocator, url: []const u8, token: ?[]const u8, io: 
     var response = try req.receiveHead(&redirect_buffer);
     const status = response.head.status;
     if (status.class() != .success) return .{ .status = status, .body = "" };
+    // With neither a length nor chunks, a body cut short looks complete, and std lets TLS
+    // end without a close notice. It would be cached. The four hosts always send one.
+    if (response.head.transfer_encoding == .none and response.head.content_length == null) {
+        return error.UndelimitedBody;
+    }
 
     const window: []u8 = switch (response.head.content_encoding) {
         .identity => &.{},
@@ -151,5 +204,8 @@ fn getOrFail(arena: std.mem.Allocator, url: []const u8, token: ?[]const u8, io: 
     var transfer: [1024]u8 = undefined;
     var decompress: std.http.Decompress = undefined;
     const reader = response.readerDecompressing(&transfer, &decompress, window);
-    return .{ .status = status, .body = try reader.allocRemaining(arena, .limited(max_body)) };
+    const body = try reader.allocRemaining(arena, .limited(max_body));
+    // Zig 0.16.0 reports a connection closed short of Content-Length as a normal end.
+    if (req.reader.state == .body_remaining_content_length) return error.HttpRequestTruncated;
+    return .{ .status = status, .body = body };
 }
