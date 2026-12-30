@@ -106,8 +106,7 @@ You see `"label":"deploy","message":"blue"`.
 - GitHub, GitLab and npm badges are tested with sample answers and a local server. The real services were tried by hand, without a token.
 - There is no TLS or login. Anyone who can reach the server can store memo values. Put a proxy in front of it.
 - Text is limited to Western European characters. Others show as `?`.
-- The release workflow signs images with cosign but makes no SLSA provenance.
-- The `Dockerfile` was changed and has not been built since.
+- No release has been made with the current workflow, so its image, packages and signatures are unproven.
 
 ## Where next
 
