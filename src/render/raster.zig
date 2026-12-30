@@ -1,40 +1,21 @@
 const std = @import("std");
 const hex_util = @import("../util/hex.zig");
+const paint = @import("paint.zig");
+const types = @import("../core/types.zig");
+const Affine = @import("transform.zig").Affine;
 
 /// shieldcn-zig — render/raster.zig
 /// Draws the SVG that render/svg.zig writes, so PNG and SVG show the same badge.
 ///
-/// Covers exactly the SVG that file emits: path (fill, stroke, opacity, translate, scale),
-/// circle, and one rounded clip shape. Anything else is an error, not a blank space.
-pub const Surface = struct {
-    width: u32,
-    height: u32,
-    /// Premultiplied RGBA, 0 to 1.
-    pixels: [][4]f32,
-
-    pub fn deinit(self: *Surface, allocator: std.mem.Allocator) void {
-        allocator.free(self.pixels);
-    }
-
-    fn paint(self: *Surface, coverage: []const f32, clip: ?[]const f32, rgb: hex_util.Rgb, opacity: f32) void {
-        const src = [3]f32{ unit(rgb.r), unit(rgb.g), unit(rgb.b) };
-        for (self.pixels, coverage, 0..) |*p, c, i| {
-            const a = @min(c, 1) * opacity * if (clip) |k| @min(k[i], 1) else 1;
-            for (0..3) |k| p[k] = src[k] * a + p[k] * (1 - a);
-            p[3] = a + p[3] * (1 - a);
-        }
-    }
-};
-
-fn unit(v: u8) f32 {
-    return @as(f32, @floatFromInt(v)) / 255;
-}
+/// Covers exactly the SVG that file emits: path (fill, stroke, opacity, transform), circle,
+/// linear gradients and one rounded clip shape. Anything else is an error, not a blank space.
+pub const Surface = paint.Surface;
 
 pub const Error = error{ OutOfMemory, UnsupportedSvg };
 
 const Point = struct { x: f32, y: f32 };
-const Edge = struct { a: Point, b: Point };
-const Transform = struct { x: f32 = 0, y: f32 = 0, scale: f32 = 1 };
+/// `closing` marks the edge that only closes a subpath for filling; a stroke skips it.
+const Edge = struct { a: Point, b: Point, closing: bool = false };
 
 // ------------------------------------------------------------------
 // SVG walk
@@ -54,6 +35,7 @@ pub fn draw(allocator: std.mem.Allocator, svg: []const u8, width: u32, height: u
     var in_clip_def = false;
     var in_mask = false;
     var group_clipped = false;
+    var gradients: std.ArrayList(*paint.Linear) = .empty;
 
     var rest = svg;
     while (std.mem.indexOfScalar(u8, rest, '<')) |open| {
@@ -73,31 +55,54 @@ pub fn draw(allocator: std.mem.Allocator, svg: []const u8, width: u32, height: u
         } else if (std.mem.eql(u8, name, "g")) {
             if (attr(tag, "transform") != null) return error.UnsupportedSvg;
             group_clipped = attr(tag, "clip-path") != null;
+        } else if (std.mem.eql(u8, name, "linearGradient")) {
+            try gradients.append(arena, try linearGradient(arena, tag));
+        } else if (std.mem.eql(u8, name, "stop")) {
+            try addStop(gradients.getLastOrNull() orelse return error.UnsupportedSvg, tag);
         } else if (std.mem.eql(u8, name, "path")) {
             if (in_mask) continue;
             const d = attr(tag, "d") orelse return error.UnsupportedSvg;
-            const edges = try flatten(arena, d, try transform(tag));
+            const m = try Affine.parse(attr(tag, "transform") orelse "");
+            const edges = try flatten(arena, d, m);
             if (in_clip_def) {
                 clip = try cover(arena, edges, width, height);
                 continue;
             }
             const k = if (group_clipped or attr(tag, "clip-path") != null) clip else null;
-            const opacity = if (attr(tag, "fill-opacity")) |v| try number(v) else 1;
-            if (try color(attr(tag, "fill"))) |rgb| surface.paint(try cover(arena, edges, width, height), k, rgb, opacity);
-            if (attr(tag, "stroke")) |s| if (try color(s)) |rgb| {
-                const w = try number(attr(tag, "stroke-width") orelse "1");
-                surface.paint(try cover(arena, try outline(arena, edges, w), width, height), k, rgb, 1);
-            };
+            try paintPath(arena, &surface, tag, .{ .edges = edges, .m = m, .clip = k }, gradients.items);
         } else if (std.mem.eql(u8, name, "circle")) {
             const c = Point{ .x = try number(attr(tag, "cx") orelse "0"), .y = try number(attr(tag, "cy") orelse "0") };
             var edges: std.ArrayList(Edge) = .empty;
             try disc(arena, &edges, c, try number(attr(tag, "r") orelse "0"));
-            if (try color(attr(tag, "fill"))) |rgb| surface.paint(try cover(arena, edges.items, width, height), null, rgb, 1);
+            if (try color(attr(tag, "fill"))) |rgb| {
+                surface.paint(try cover(arena, edges.items, width, height), null, .{ .solid = rgb }, 1);
+            }
         } else if (!std.mem.eql(u8, name, "svg") and !std.mem.eql(u8, name, "defs")) {
             return error.UnsupportedSvg;
         }
     }
     return surface;
+}
+
+const Shape = struct { edges: []const Edge, m: Affine, clip: ?[]const f32 };
+
+/// Fill, then stroke, as SVG orders them.
+fn paintPath(
+    arena: std.mem.Allocator,
+    surface: *Surface,
+    tag: []const u8,
+    shape: Shape,
+    gradients: []const *paint.Linear,
+) Error!void {
+    const opacity = if (attr(tag, "fill-opacity")) |v| try number(v) else 1;
+    if (try source(tag, gradients, shape.m)) |fill| {
+        surface.paint(try cover(arena, shape.edges, surface.width, surface.height), shape.clip, fill, opacity);
+    }
+    const rgb = try color(attr(tag, "stroke") orelse return) orelse return;
+    const w = try number(attr(tag, "stroke-width") orelse "1") * shape.m.lengthScale();
+    const cap = if (attr(tag, "stroke-linecap")) |v| std.mem.eql(u8, v, "round") else false;
+    const stroked = try cover(arena, try outline(arena, shape.edges, w, cap), surface.width, surface.height);
+    surface.paint(stroked, shape.clip, .{ .solid = rgb }, 1);
 }
 
 /// Value of `name="…"`. Requires a space before the name, so `d` does not match `id`.
@@ -112,28 +117,50 @@ fn number(s: []const u8) Error!f32 {
     return std.fmt.parseFloat(f32, s) catch error.UnsupportedSvg;
 }
 
+fn linearGradient(arena: std.mem.Allocator, tag: []const u8) Error!*paint.Linear {
+    const units = attr(tag, "gradientUnits") orelse return error.UnsupportedSvg;
+    if (!std.mem.eql(u8, units, "userSpaceOnUse")) return error.UnsupportedSvg;
+    const out = try arena.create(paint.Linear);
+    out.* = .{ .id = attr(tag, "id") orelse return error.UnsupportedSvg, .line = .{
+        try number(attr(tag, "x1") orelse return error.UnsupportedSvg),
+        try number(attr(tag, "y1") orelse return error.UnsupportedSvg),
+        try number(attr(tag, "x2") orelse return error.UnsupportedSvg),
+        try number(attr(tag, "y2") orelse return error.UnsupportedSvg),
+    } };
+    return out;
+}
+
+fn addStop(to: *paint.Linear, tag: []const u8) Error!void {
+    if (to.count == types.max_gradient_stops) return error.UnsupportedSvg;
+    const rgb = try color(attr(tag, "stop-color")) orelse return error.UnsupportedSvg;
+    to.stops[to.count] = .{ .offset = try number(attr(tag, "offset") orelse "0"), .rgb = rgb };
+    to.count += 1;
+}
+
+/// The fill of a path. A gradient is in the path's own coordinates, so a moved path
+/// with a gradient is not supported.
+fn source(tag: []const u8, gradients: []const *paint.Linear, m: Affine) Error!?paint.Source {
+    const fill = attr(tag, "fill");
+    if (fill) |v| if (std.mem.startsWith(u8, v, "url(#") and std.mem.endsWith(u8, v, ")")) {
+        if (!m.isIdentity()) return error.UnsupportedSvg;
+        const id = v["url(#".len .. v.len - 1];
+        for (gradients) |g| if (std.mem.eql(u8, g.id, id)) return .{ .gradient = g };
+        return error.UnsupportedSvg;
+    };
+    return if (try color(fill)) |rgb| .{ .solid = rgb } else null;
+}
+
 /// Null means "draw nothing". A missing fill is black, as in SVG.
 fn color(value: ?[]const u8) Error!?hex_util.Rgb {
     const v = value orelse return .{ .r = 0, .g = 0, .b = 0 };
     if (std.mem.eql(u8, v, "none") or std.mem.eql(u8, v, "transparent")) return null;
     if (std.mem.eql(u8, v, "white")) return .{ .r = 255, .g = 255, .b = 255 };
     if (std.mem.eql(u8, v, "black") or std.mem.eql(u8, v, "currentColor")) return .{ .r = 0, .g = 0, .b = 0 };
+    // The other CSS names that the embedded icons use.
+    if (std.mem.eql(u8, v, "red")) return .{ .r = 255, .g = 0, .b = 0 };
+    if (std.mem.eql(u8, v, "gray")) return .{ .r = 128, .g = 128, .b = 128 };
+    if (std.mem.eql(u8, v, "navy")) return .{ .r = 0, .g = 0, .b = 128 };
     return hex_util.parseHex(v) orelse error.UnsupportedSvg;
-}
-
-fn transform(tag: []const u8) Error!Transform {
-    const t = attr(tag, "transform") orelse return .{};
-    var out = Transform{};
-    if (std.mem.indexOf(u8, t, "translate(")) |at| {
-        var s = Scanner{ .s = t[at + "translate(".len ..] };
-        out.x = try s.next();
-        out.y = try s.next();
-    }
-    if (std.mem.indexOf(u8, t, "scale(")) |at| {
-        var s = Scanner{ .s = t[at + "scale(".len ..] };
-        out.scale = try s.next();
-    }
-    return out;
 }
 
 // ------------------------------------------------------------------
@@ -192,17 +219,25 @@ const curve_steps = 12;
 const Pen = struct {
     arena: std.mem.Allocator,
     edges: std.ArrayList(Edge) = .empty,
-    t: Transform,
+    t: Affine,
     at: Point = .{ .x = 0, .y = 0 },
     start: Point = .{ .x = 0, .y = 0 },
 
     fn map(self: *const Pen, p: Point) Point {
-        return .{ .x = p.x * self.t.scale + self.t.x, .y = p.y * self.t.scale + self.t.y };
+        const t = self.t;
+        return .{ .x = t.a * p.x + t.c * p.y + t.e, .y = t.b * p.x + t.d * p.y + t.f };
     }
 
     fn line(self: *Pen, to: Point) Error!void {
         try self.edges.append(self.arena, .{ .a = self.map(self.at), .b = self.map(to) });
         self.at = to;
+    }
+
+    /// Fill closes every open subpath.
+    fn close(self: *Pen) Error!void {
+        if (self.at.x == self.start.x and self.at.y == self.start.y) return;
+        try self.line(self.start);
+        self.edges.items[self.edges.items.len - 1].closing = true;
     }
 
     fn cubic(self: *Pen, c1: Point, c2: Point, to: Point) Error!void {
@@ -268,7 +303,7 @@ fn mirror(p: Point, about: Point) Point {
     return .{ .x = 2 * about.x - p.x, .y = 2 * about.y - p.y };
 }
 
-fn flatten(arena: std.mem.Allocator, d: []const u8, t: Transform) Error![]const Edge {
+fn flatten(arena: std.mem.Allocator, d: []const u8, t: Affine) Error![]const Edge {
     var pen = Pen{ .arena = arena, .t = t };
     var s = Scanner{ .s = d };
     var cmd: u8 = 0;
@@ -293,7 +328,7 @@ fn flatten(arena: std.mem.Allocator, d: []const u8, t: Transform) Error![]const 
         switch (kind) {
             'M' => {
                 const p = try s.point(base);
-                if (pen.at.x != pen.start.x or pen.at.y != pen.start.y) try pen.line(pen.start); // fill closes subpaths
+                try pen.close();
                 pen.at = p;
                 pen.start = p;
             },
@@ -325,7 +360,7 @@ fn flatten(arena: std.mem.Allocator, d: []const u8, t: Transform) Error![]const 
         last_control = control;
         last_kind = kind;
     }
-    if (pen.at.x != pen.start.x or pen.at.y != pen.start.y) try pen.line(pen.start);
+    try pen.close();
     return pen.edges.items;
 }
 
@@ -346,9 +381,14 @@ fn disc(arena: std.mem.Allocator, edges: *std.ArrayList(Edge), c: Point, r: f32)
 
 /// A stroke is a box around each segment and a disc at each joint, all wound the same way
 /// so that overlaps add up instead of cancelling.
-fn outline(arena: std.mem.Allocator, path: []const Edge, width: f32) Error![]const Edge {
+fn outline(arena: std.mem.Allocator, path: []const Edge, width: f32, round_cap: bool) Error![]const Edge {
     var out: std.ArrayList(Edge) = .empty;
+    var end: ?Point = null;
     for (path) |e| {
+        if (e.closing) continue;
+        // An open subpath needs a disc at its start too.
+        if (round_cap and (end == null or end.?.x != e.a.x or end.?.y != e.a.y)) try disc(arena, &out, e.a, width / 2);
+        end = e.b;
         const dx = e.b.x - e.a.x;
         const dy = e.b.y - e.a.y;
         const len = @sqrt(dx * dx + dy * dy);
@@ -442,4 +482,13 @@ test "areas match geometry" {
 test "unknown SVG is an error, not a blank badge" {
     try std.testing.expectError(error.UnsupportedSvg, alphaSum("<text>hi</text>"));
     try std.testing.expectError(error.UnsupportedSvg, alphaSum("<path fill=\"url(#g)\" d=\"M0 0H1V1z\"/>"));
+}
+
+test "a stroke is scaled with its path and is not closed" {
+    const near = std.testing.expectApproxEqAbs;
+    // A 4 pixel line, 1 wide after scale(2).
+    const line = "<path fill=\"none\" stroke=\"#fff\" stroke-width=\".5\" d=\"M1 2H3\" transform=\"scale(2)\"/>";
+    try near(4 + std.math.pi / 8.0, try alphaSum(line), 0.1);
+    // Two sides of a square: the third would double back along the diagonal.
+    try near(8, try alphaSum("<path fill=\"none\" stroke=\"#fff\" d=\"M2 2H6V6\"/>"), 0.6);
 }

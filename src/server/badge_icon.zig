@@ -3,6 +3,10 @@ const types = @import("../core/types.zig");
 const auto_icons = @import("../icons/auto.zig");
 const icon_resolver = @import("../icons/resolver.zig");
 const router = @import("router.zig");
+const embedded = @import("../icons/embedded.zig");
+const svg = @import("../render/svg.zig");
+const png = @import("../render/png.zig");
+const raster = @import("../render/raster.zig");
 
 /// shieldcn-zig — server/badge_icon.zig
 /// Which icon a badge gets: `?logo=` first, else one picked from the route.
@@ -23,14 +27,16 @@ pub const Icon = struct {
     /// An icon that cannot be loaded is left out; the badge is still drawn.
     fn loadEmbedded(self: *Icon, allocator: std.mem.Allocator, slug: []const u8, is_dark: bool) void {
         const svg_raw = icon_resolver.resolveIcon(slug, is_dark) orelse return;
+        self.load(allocator, svg_raw);
+    }
+
+    fn load(self: *Icon, allocator: std.mem.Allocator, svg_raw: []const u8) void {
         self.parsed = icon_resolver.parseSvgPaths(allocator, svg_raw) catch return;
         const parsed = &self.parsed.?;
         if (parsed.paths.items.len == 0) return;
         self.viewbox_size = parseViewBoxSize(parsed.view_box);
 
-        const arr = allocator.alloc(types.IconPathData, parsed.paths.items.len) catch return;
-        for (parsed.paths.items, arr) |p, *out| out.* = .{ .d = p.d, .fill = p.fill };
-        self.paths = arr;
+        self.paths = allocator.dupe(types.IconPathData, parsed.paths.items) catch return;
     }
 };
 
@@ -70,4 +76,65 @@ fn parseViewBoxSize(view_box: ?[]const u8) f32 {
         if (i == 3) h = std.fmt.parseFloat(f32, part) catch 24.0;
     }
     return @max(w, h);
+}
+
+// ------------------------------------------------------------------
+// Tests
+// ------------------------------------------------------------------
+
+/// Draws one icon alone, on a badge with no background and no text.
+/// `in_box` is false for an icon that needs a clip-path, which is not applied.
+fn expectDrawn(svg_raw: []const u8, in_box: bool) !void {
+    const allocator = std.testing.allocator;
+    var icon: Icon = .{};
+    defer icon.deinit(allocator);
+    icon.load(allocator, svg_raw);
+    const config: types.BadgeConfig = .{
+        .label = "",
+        .value = "",
+        .style = .ghost,
+        .colors = .{ .label_bg = "#000", .label_fg = "#fff", .value_bg = "#000", .value_fg = "#fff", .border = null },
+        .icon_paths = icon.paths orelse return error.NoShapes,
+        .icon_viewbox_size = icon.viewbox_size,
+        .icon_fill_opacity = 0.85,
+    };
+    const markup = try svg.renderBadgeSvg(allocator, config);
+    defer allocator.free(markup);
+    if (std.mem.indexOf(u8, markup, "url(#") != null) return error.PaintNeverDefined;
+    allocator.free(try png.renderBadgePng(allocator, config));
+
+    const width: u32 = @intFromFloat(@round(svg.badgeWidth(config)));
+    var surface = try raster.draw(allocator, markup, width, config.height);
+    defer surface.deinit(allocator);
+    var inside: f32 = 0;
+    var outside: f32 = 0;
+    for (surface.pixels, 0..) |pixel, i| {
+        const x = i % width;
+        const y = i / width;
+        // The icon sits at x 12, y 8 and is 16 wide; one pixel of slack for strokes.
+        const boxed = x >= 11 and x <= 28 and y >= 7 and y <= 24;
+        if (boxed) inside += pixel[3] else outside += pixel[3];
+    }
+    if (inside < 4) return error.NothingVisible;
+    if (in_box and outside > 1) return error.DrawnOutsideItsBox;
+}
+
+test "every embedded icon draws inside its box as SVG and PNG" {
+    @setEvalBranchQuota(20_000);
+    var total: usize = 0;
+    var failed: usize = 0;
+    inline for (@typeInfo(embedded).@"struct".decls) |decl| {
+        if (@typeInfo(@TypeOf(@field(embedded, decl.name))) == .pointer) {
+            total += 1;
+            // Its background square is 2 pixels wider than the icon, trimmed only by a clip.
+            const clipped = std.mem.eql(u8, decl.name, "developer_icons");
+            expectDrawn(@field(embedded, decl.name), !clipped) catch |err| {
+                std.debug.print("icon {s}: {t}\n", .{ decl.name, err });
+                failed += 1;
+            };
+        }
+    }
+    if (failed != 0) std.debug.print("{d} of {d} icons failed\n", .{ failed, total });
+    try std.testing.expect(total > 300);
+    try std.testing.expectEqual(0, failed);
 }

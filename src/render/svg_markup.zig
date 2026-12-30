@@ -3,6 +3,7 @@ const types = @import("../core/types.zig");
 const glyphs = @import("glyphs.zig");
 const svg_layout = @import("svg_layout.zig");
 const svg_text = @import("svg_text.zig");
+const paint = @import("paint.zig");
 
 /// shieldcn-zig — render/svg_markup.zig
 /// The elements of one badge, written in document order: background,
@@ -54,7 +55,12 @@ pub fn renderBadgeInner(
     return try list.toOwnedSlice(allocator);
 }
 
-/// In split mode this draws the label's half and leaves its `<g>` open for the text.
+/// A gradient spans the whole badge, so split mode then has no halves to draw.
+fn halves(config: types.BadgeConfig) bool {
+    return config.split and config.gradient == null;
+}
+
+/// With `halves` this draws the label's half and leaves its `<g>` open for the text.
 fn writeBackground(
     list: *Buffer,
     allocator: std.mem.Allocator,
@@ -62,7 +68,9 @@ fn writeBackground(
     layout: Layout,
     id_suffix: []const u8,
 ) !void {
-    if (config.split) {
+    if (config.gradient) |*gradient| {
+        try writeGradientSurface(list, allocator, config, gradient, layout, id_suffix);
+    } else if (config.split) {
         try writeSplitBackground(list, allocator, config.colors.label_bg, layout, id_suffix);
     } else if (config.style == .outline) {
         try writeOutline(list, allocator, config.colors.border orelse "#3f3f46", layout, id_suffix);
@@ -71,6 +79,42 @@ fn writeBackground(
     } else {
         try writeSurface(list, allocator, config.colors, layout);
     }
+}
+
+/// Upstream paints the gradient behind every variant, and keeps the variant's border.
+fn writeGradientSurface(
+    list: *Buffer,
+    allocator: std.mem.Allocator,
+    config: types.BadgeConfig,
+    gradient: *const types.Gradient,
+    layout: Layout,
+    id_suffix: []const u8,
+) !void {
+    const line = paint.gradientLine(gradient.angle, layout.total_w, @floatFromInt(layout.h));
+    try list.print(
+        allocator,
+        "<defs><linearGradient id=\"gradient{s}\" gradientUnits=\"userSpaceOnUse\"" ++
+            " x1=\"{d:.3}\" y1=\"{d:.3}\" x2=\"{d:.3}\" y2=\"{d:.3}\">",
+        .{ id_suffix, line[0], line[1], line[2], line[3] },
+    );
+    const last: f32 = @floatFromInt(gradient.count - 1);
+    for (gradient.colors(), 0..) |c, i| {
+        try list.print(
+            allocator,
+            "<stop offset=\"{d:.4}\" stop-color=\"#{x:0>2}{x:0>2}{x:0>2}\"/>",
+            .{ @as(f32, @floatFromInt(i)) / last, c.r, c.g, c.b },
+        );
+    }
+    try list.appendSlice(allocator, "</linearGradient></defs>");
+
+    const url = try std.fmt.allocPrint(allocator, "url(#gradient{s})", .{id_suffix});
+    defer allocator.free(url);
+    const outline = config.style == .outline and !config.split;
+    var colors = config.colors;
+    colors.label_bg = url;
+    if (outline or config.split) colors.border = null;
+    try writeSurface(list, allocator, colors, layout);
+    if (outline) try writeOutline(list, allocator, config.colors.border orelse "#3f3f46", layout, id_suffix);
 }
 
 /// Where the last corner arc starts along one side.
@@ -219,11 +263,11 @@ fn writeIcon(
     if (config.icon_paths) |paths| {
         for (paths) |p| {
             const fill = p.fill orelse config.icon_fill orelse config.colors.label_fg;
-            try writeIconPath(list, allocator, p.d, fill, place);
+            try writeIconPath(list, allocator, p, fill, place);
         }
     } else if (config.icon) |icon_path| {
         const fill = config.icon_fill orelse config.colors.label_fg;
-        try writeIconPath(list, allocator, icon_path, fill, place);
+        try writeIconPath(list, allocator, .{ .d = icon_path }, fill, place);
     }
     return @as(f32, @floatFromInt(layout.icon_sz)) + @as(f32, @floatFromInt(layout.gap));
 }
@@ -238,23 +282,28 @@ const IconPlace = struct {
 fn writeIconPath(
     list: *Buffer,
     allocator: std.mem.Allocator,
-    d: []const u8,
+    path: types.IconPathData,
     fill: []const u8,
     place: IconPlace,
 ) !void {
-    if (place.opacity) |op| {
+    try list.print(allocator, "<path d=\"{s}\" fill=\"{s}\"", .{ path.d, fill });
+    if (place.opacity) |base| {
+        const percent: u32 = @intFromFloat(std.math.clamp(base * path.opacity, 0, 0.99) * 100);
+        try list.print(allocator, " fill-opacity=\".{d:0>2}\"", .{percent});
+    }
+    try list.print(
+        allocator,
+        " transform=\"translate({d:.0} {d:.0})scale({d:.5}){s}\"",
+        .{ place.x, place.y, place.scale, path.transform },
+    );
+    if (path.stroke) |stroke| {
         try list.print(
             allocator,
-            "<path d=\"{s}\" fill=\"{s}\" fill-opacity=\".{d}\" transform=\"translate({d:.0} {d:.0})scale({d:.5})\"/>",
-            .{ d, fill, @as(u32, @intFromFloat(op * 100)), place.x, place.y, place.scale },
-        );
-    } else {
-        try list.print(
-            allocator,
-            "<path d=\"{s}\" fill=\"{s}\" transform=\"translate({d:.0} {d:.0})scale({d:.5})\"/>",
-            .{ d, fill, place.x, place.y, place.scale },
+            " stroke=\"{s}\" stroke-width=\"{d}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
+            .{ stroke, path.stroke_width },
         );
     }
+    try list.appendSlice(allocator, "/>");
 }
 
 /// Also closes the label's group, which in split mode the background opened.
@@ -270,7 +319,7 @@ fn writeLabel(
     // In split mode, upstream always uses #fafafa for label text (muted foreground).
     const fill = config.label_text_color orelse
         if (config.split) "#fafafa" else config.colors.label_fg;
-    if (!config.split) {
+    if (!halves(config)) {
         try list.appendSlice(allocator, "<g>");
     }
     const opacity = config.label_opacity;
@@ -290,7 +339,7 @@ fn writeValue(
 ) !void {
     const value_x = layout.label_section_w + layout.mid_gap / 2;
     const fill = config.value_color orelse config.colors.value_fg;
-    if (config.split) {
+    if (halves(config)) {
         const w = layout.total_w;
         const h: f32 = @floatFromInt(layout.h);
         try list.print(

@@ -45,7 +45,13 @@ Request the `.json` form and compare it when that matters.
 | `split` `statusDot` | `true` | off |
 | `height` `fontSize` `radius` `padX` `iconSize` `gap` `labelGap` | pixels, 256 at most, or 128 for `fontSize` and `radius` | from `size` |
 
-A color that is neither a known name nor hex digits is ignored. So is `gradient`, which shieldcn has and this does not.
+A color that is neither a known name nor hex digits is ignored.
+
+`gradient=ff6b6b,4ecdc4,135` paints the whole badge with 2 to 8 colors and an optional angle from 0 to 360, 90 if left out.
+If any part is invalid, there is no gradient. Group badges ignore it.
+
+An accent may be part of the letter or a separate mark after it. Both are drawn the same.
+A logo's own gradients are drawn as one averaged color, and its masks, clips and filters are left out.
 `outline` and `ghost` have no fill, so pick the `mode` that matches the page.
 
 ## Tokens

@@ -90,6 +90,8 @@ fn appendSpec(
     errdefer allocator.free(value_owned);
 
     // Group badges use a shared background (default variant) — per-spec
-    // colors are ignored in horizontal group mode, matching upstream.
-    try configs.append(allocator, badge_style.baseConfig(route.query, label_owned, value_owned, colors));
+    // colors are ignored in horizontal group mode, matching upstream, and so is gradient.
+    var query = route.query;
+    query.gradient = null;
+    try configs.append(allocator, badge_style.baseConfig(query, label_owned, value_owned, colors));
 }

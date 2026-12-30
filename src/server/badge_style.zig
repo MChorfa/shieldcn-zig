@@ -18,7 +18,7 @@ pub const Style = struct {
 /// `hex_buf` backs a named color, so it must live as long as the result.
 pub fn resolve(query: params.BadgeParams, path_color: ?[]const u8, hex_buf: *[7]u8) Style {
     // WCAG 3.0 mode: ?wcag=3 enables APCA-compliant shade-800 colors.
-    const wcag3 = isWcag3(query.wcag);
+    const wcag3 = query.isWcag3();
 
     // Effective color: ?color= query param takes precedence over path color.
     const surface_hex: ?[]const u8 =
@@ -50,6 +50,18 @@ pub fn resolve(query: params.BadgeParams, path_color: ?[]const u8, hex_buf: *[7]
             label_text = contrast.autoForeground(rgb);
         };
     }
+    if (query.gradient) |*gradient| {
+        // The gradient is the background, so text must contrast with it and not with
+        // labelColor or the theme. A text color from the query turns this off.
+        label_text = query.label_text_color;
+        const fg = hex_util.gradientFg(gradient.colors());
+        const chosen = query.value_color != null or query.label_text_color != null;
+        if (!chosen) {
+            colors.label_fg = fg;
+            label_text = fg;
+        }
+        if (!chosen or split) colors.value_fg = fg;
+    }
     return .{ .colors = colors, .split = split, .label_text = label_text };
 }
 
@@ -66,15 +78,6 @@ fn paint(colors: *types.ResolvedColors, query: params.BadgeParams, hex: []const 
             if (query.value_color == null) colors.value_fg = colors.label_fg;
         }
     }
-}
-
-/// Check if ?wcag=3 is set (WCAG 3.0 APCA compliance mode).
-fn isWcag3(wcag: ?[]const u8) bool {
-    if (wcag) |w| {
-        return std.mem.eql(u8, w, "3") or std.ascii.eqlIgnoreCase(w, "3") or
-            std.ascii.eqlIgnoreCase(w, "true");
-    }
-    return false;
 }
 
 /// The fields that a single badge and a group member take from the query alike.
@@ -95,7 +98,8 @@ pub fn baseConfig(
         .font = query.font,
         .split = query.split,
         .status_dot = query.status_dot,
-        .label_opacity = query.label_opacity,
+        // Faded text loses too much contrast on a colored background.
+        .label_opacity = query.label_opacity orelse @as(f32, if (query.gradient == null) 0.7 else 0.9),
         .height = query.height orelse preset.height,
         .font_size = query.font_size orelse preset.font_size,
         .radius = query.radius orelse preset.radius,
@@ -106,4 +110,55 @@ pub fn baseConfig(
         .brand_color = query.color,
         .gradient = query.gradient,
     };
+}
+
+// ------------------------------------------------------------------
+// Tests
+// ------------------------------------------------------------------
+
+fn configFor(arena: std.mem.Allocator, query: []const u8) !types.BadgeConfig {
+    const parsed = try params.parseQueryString(arena, query);
+    var hex_buf: [7]u8 = undefined;
+    const style = resolve(parsed, null, &hex_buf);
+    var config = baseConfig(parsed, "a", "b", style.colors);
+    config.value_color = parsed.value_color;
+    config.label_text_color = style.label_text;
+    return config;
+}
+
+test "a gradient picks the text color and a stronger label" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const expect = std.testing.expectEqualStrings;
+
+    const dark = try configFor(a, "gradient=000,00f&labelColor=fafafa");
+    try expect("#ffffff", dark.colors.label_fg);
+    try expect("#ffffff", dark.label_text_color.?);
+    try expect("#ffffff", dark.colors.value_fg);
+    try std.testing.expectEqual(0.9, dark.label_opacity);
+
+    const light = try configFor(a, "gradient=fff,fef3c7&split=true");
+    try expect("#18181b", light.label_text_color.?);
+    try expect("#18181b", light.colors.value_fg);
+
+    try std.testing.expectEqual(0.5, (try configFor(a, "gradient=000,00f&labelOpacity=0.5")).label_opacity);
+    try std.testing.expectEqual(0.7, (try configFor(a, "gradient=sunset")).label_opacity);
+}
+
+test "a text color from the query wins over the gradient's" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const plain = try configFor(a, "");
+    const value = try configFor(a, "gradient=fff,eee&valueColor=ff0000");
+    try std.testing.expectEqualStrings("#ff0000", value.value_color.?);
+    try std.testing.expectEqualStrings(plain.colors.label_fg, value.colors.label_fg);
+    try std.testing.expectEqual(null, value.label_text_color);
+    const label = try configFor(a, "gradient=fff,eee&labelTextColor=00ff00");
+    try std.testing.expectEqualStrings("#00ff00", label.label_text_color.?);
+    try std.testing.expectEqualStrings(plain.colors.value_fg, label.colors.value_fg);
+    // As upstream does, split mode still takes the message color from the gradient.
+    const split = try configFor(a, "gradient=fff,eee&labelTextColor=00ff00&split=true");
+    try std.testing.expectEqualStrings("#18181b", split.colors.value_fg);
 }

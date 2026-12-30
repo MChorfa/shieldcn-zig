@@ -55,6 +55,21 @@ pub fn isLight(rgb: Rgb) bool {
 }
 
 // ------------------------------------------------------------------
+// Gradient foreground: average luminance across stops
+// ------------------------------------------------------------------
+
+/// Upstream's rule: only light gradients get dark text.
+pub fn gradientFg(gradient_stops: []const Rgb) []const u8 {
+    if (gradient_stops.len == 0) return "#ffffff";
+    var total: f32 = 0;
+    for (gradient_stops) |stop| {
+        total += luminance(stop);
+    }
+    const avg = total / @as(f32, @floatFromInt(gradient_stops.len));
+    return if (avg > 0.7) "#18181b" else "#ffffff";
+}
+
+// ------------------------------------------------------------------
 // Tests
 // ------------------------------------------------------------------
 
@@ -85,4 +100,12 @@ test "luminance" {
 test "isLight threshold" {
     try std.testing.expect(isLight(parseHex("#fafafa").?));
     try std.testing.expect(!isLight(parseHex("#18181b").?));
+}
+
+test "gradientFg is dark only on light gradients" {
+    const white = parseHex("#ffffff").?;
+    const black = parseHex("#000000").?;
+    try std.testing.expectEqualStrings("#18181b", gradientFg(&.{ white, white, parseHex("#888888").? }));
+    // The average of white and black is 0.5, below the 0.7 threshold.
+    try std.testing.expectEqualStrings("#ffffff", gradientFg(&.{ white, black }));
 }

@@ -86,6 +86,8 @@ test {
     _ = @import("util/format.zig");
     _ = @import("render/themes.zig");
     _ = @import("render/raster.zig");
+    _ = @import("render/paint.zig");
+    _ = @import("render/transform.zig");
     _ = @import("render/colors.zig");
     _ = @import("server/providers.zig");
     _ = @import("render/svg.zig");
@@ -95,6 +97,8 @@ test {
     _ = @import("server/router.zig");
     _ = @import("server/http.zig");
     _ = @import("server/socket_test.zig");
+    _ = @import("server/badge_icon.zig");
+    _ = @import("server/badge_style.zig");
     _ = @import("providers/static.zig");
     _ = @import("providers/npm.zig");
     _ = @import("providers/github.zig");
@@ -106,6 +110,7 @@ test {
     _ = @import("net/egress.zig");
     _ = @import("icons/auto.zig");
     _ = @import("icons/resolver.zig");
+    _ = @import("icons/extract.zig");
     _ = @import("icons/embedded.zig");
     _ = @import("db/memo.zig");
     _ = @import("db/token_pool.zig");

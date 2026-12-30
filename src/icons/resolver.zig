@@ -1,11 +1,12 @@
 const std = @import("std");
 const embedded = @import("embedded.zig");
+const extract = @import("extract.zig");
 
 /// shieldcn-zig — icons/resolver.zig
 /// Icon resolution using embedded developer-icons data.
 /// - Auto dark/light variant selection based on badge mode
 /// - Wordmark variant support
-/// - SVG path extraction with viewBox preservation
+/// - SVG shape extraction, in extract.zig
 /// - Zero runtime file I/O — all icons baked into the binary
 ///
 /// Resolve an icon slug to embedded SVG bytes, considering dark/light mode.
@@ -39,95 +40,8 @@ pub fn resolveIcon(slug: []const u8, dark_mode: bool) ?[]const u8 {
     return null;
 }
 
-/// Extract SVG path data and viewBox from raw SVG string
-pub fn parseSvgPaths(allocator: std.mem.Allocator, svg_raw: []const u8) !ParsedSvg {
-    var result = ParsedSvg{
-        .view_box = null,
-        .paths = std.ArrayList(SvgPath).empty,
-    };
-    errdefer result.deinit(allocator);
-
-    // Extract viewBox
-    if (std.mem.indexOf(u8, svg_raw, "viewBox=\"")) |start| {
-        const vb_start = start + 9; // "viewBox="" is 9 chars
-        if (std.mem.indexOfScalar(u8, svg_raw[vb_start..], '"')) |end| {
-            const view_box = svg_raw[vb_start .. vb_start + end];
-            result.view_box = try allocator.dupe(u8, view_box);
-        }
-    }
-
-    // Extract path elements
-    var i: usize = 0;
-    while (i < svg_raw.len) {
-        if (std.mem.indexOfPos(u8, svg_raw, i, "<path")) |path_start| {
-            // Find fill attribute
-            var fill: ?[]const u8 = null;
-            if (std.mem.indexOfPos(u8, svg_raw, path_start, "fill=\"")) |fill_start| {
-                const fs = fill_start + 6;
-                if (std.mem.indexOfScalar(u8, svg_raw[fs..], '"')) |fill_end| {
-                    const fill_val = svg_raw[fs .. fs + fill_end];
-                    if (!std.mem.eql(u8, fill_val, "none")) {
-                        fill = try allocator.dupe(u8, fill_val);
-                    }
-                }
-            }
-
-            // Find stroke attribute
-            var stroke: ?[]const u8 = null;
-            if (std.mem.indexOfPos(u8, svg_raw, path_start, "stroke=\"")) |stroke_start| {
-                const ss = stroke_start + 7;
-                if (std.mem.indexOfScalar(u8, svg_raw[ss..], '"')) |stroke_end| {
-                    const stroke_val = svg_raw[ss .. ss + stroke_end];
-                    if (!std.mem.eql(u8, stroke_val, "none")) {
-                        stroke = try allocator.dupe(u8, stroke_val);
-                    }
-                }
-            }
-
-            // Find d attribute
-            if (std.mem.indexOfPos(u8, svg_raw, path_start, "d=\"")) |d_start| {
-                const ds = d_start + 3;
-                if (std.mem.indexOfScalar(u8, svg_raw[ds..], '"')) |d_end| {
-                    const path_data = svg_raw[ds .. ds + d_end];
-                    const path = try allocator.dupe(u8, path_data);
-                    try result.paths.append(allocator, .{
-                        .d = path,
-                        .fill = fill,
-                        .stroke = stroke,
-                    });
-                    i = ds + d_end;
-                    continue;
-                }
-            }
-            i = path_start + 5;
-        } else {
-            break;
-        }
-    }
-
-    return result;
-}
-
-pub const SvgPath = struct {
-    d: []const u8,
-    fill: ?[]const u8,
-    stroke: ?[]const u8,
-};
-
-pub const ParsedSvg = struct {
-    view_box: ?[]const u8,
-    paths: std.ArrayList(SvgPath),
-
-    pub fn deinit(self: *ParsedSvg, allocator: std.mem.Allocator) void {
-        if (self.view_box) |vb| allocator.free(vb);
-        for (self.paths.items) |path| {
-            allocator.free(path.d);
-            if (path.fill) |f| allocator.free(f);
-            if (path.stroke) |s| allocator.free(s);
-        }
-        self.paths.deinit(allocator);
-    }
-};
+pub const parseSvgPaths = extract.parseSvgPaths;
+pub const ParsedSvg = extract.ParsedSvg;
 
 // ------------------------------------------------------------------
 // Tests
