@@ -32,7 +32,7 @@ pub fn renderGlyphText(
     var op_buf: [8]u8 = undefined;
     const op_str = formatOpacity(&op_buf, opacity);
 
-    var it = glyphs.characters(text);
+    var it = glyphs.characters(font, text);
     while (it.nextCodepoint()) |c| {
         const glyph = font.get(c);
 
@@ -73,7 +73,7 @@ fn formatOpacity(buf: *[8]u8, opacity: ?f32) []const u8 {
 pub fn measureGlyphWidth(font: *const glyphs.Font, text: []const u8, font_size: u32) f32 {
     const scale = @as(f32, @floatFromInt(font_size)) / @as(f32, @floatFromInt(font.units_per_em));
     var width: f32 = 0;
-    var it = glyphs.characters(text);
+    var it = glyphs.characters(font, text);
     while (it.nextCodepoint()) |c| {
         const glyph = font.get(c);
         width += @as(f32, @floatFromInt(glyph.advance_width)) * scale;
