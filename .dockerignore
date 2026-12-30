@@ -1,0 +1,10 @@
+# Local build output and tool state stay out of the image build context.
+.git
+.claude
+.dagger
+**/.zig-cache
+**/zig-cache
+zig-out
+dist*
+*.log
+*.tmp

@@ -976,7 +976,9 @@ curl http://localhost:5335/health</pre>
   </p>
 
   <div class="subsection-label">Install the Dagger CLI</div>
-  <pre>curl -L https://dl.dagger.io/dagger/install.sh | DAGGER_VERSION=0.21.9 sh</pre>
+  <p>
+    Install version 0.21.12 or later, as described in the <a href="https://docs.dagger.io/install">Dagger documentation</a>.
+  </p>
 
   <div class="subsection-label">Run CI locally</div>
   <pre>dagger call lint --arg-0=.
@@ -986,13 +988,17 @@ dagger call build-aarch-64 --arg-0=. export --path=./build-aarch64
 dagger call container --arg-0=. --arg-1=amd64 export --path=./shieldcn-amd64.tar</pre>
 
   <div class="subsection-label">Multi-arch OCI image</div>
-  <pre>dagger call container --arg-0=. --arg-1=amd64 publish ghcr.io/mchorfa/shieldcn-zig:latest
-dagger call container --arg-0=. --arg-1=aarch64 publish ghcr.io/mchorfa/shieldcn-zig:latest-arm64</pre>
+  <p>
+    Only a version tag publishes, through <code>.github/workflows/release.yaml</code>. This runs the same steps against a registry inside Dagger:
+  </p>
+  <pre>dagger call release-check --arg-0=. export --path=./dist</pre>
 
   <div class="subsection-label">Workflow wiring</div>
   <p>
     <code>.github/workflows/dagger.yaml</code> runs lint, test, and multi-arch builds on every PR.
-    <code>.github/workflows/release.yaml</code> builds both architectures, publishes OCI images, and signs them with Sigstore keyless GitHub OIDC.
+    It also builds the Docker image, waits for it to be healthy, and runs every command in the README.
+    <code>.github/workflows/oci.yaml</code> rehearses a release.
+    <code>.github/workflows/release.yaml</code> publishes one when a version tag is pushed.
   </p>
 </section>
 

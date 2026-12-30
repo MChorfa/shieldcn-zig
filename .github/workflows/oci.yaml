@@ -1,126 +1,40 @@
 name: Build OCI Image
 
+# Checks only. Tags are published by release.yaml and nowhere else.
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
-    branches: [main]
 
 permissions:
   contents: read
-  packages: write
-  id-token: write
 
 jobs:
-  prepare:
+  package:
     runs-on: ubuntu-latest
     steps:
-      - name: Install melange
-        uses: chainguard-dev/actions/setup-melange@main
-
-      - name: Generate signing key
-        run: melange keygen
-
-      - name: Upload signing key
-        uses: actions/upload-artifact@v4
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: signing-key
+          persist-credentials: false
+
+      - name: Install Dagger CLI
+        run: ci/scripts/install-dagger.sh
+
+      # melange runs each package's pipeline on the target architecture.
+      - name: Set up QEMU for arm64
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          image: tonistiigi/binfmt:qemu-v10.2.3-68@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+          platforms: arm64
+
+      - name: Rehearse the release without GHCR
+        run: dagger call release-check --arg-0=. export --path=./dist
+
+      - name: Upload packages and public key
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apk-packages
           path: |
-            melange.rsa
-            melange.rsa.pub
-
-  build:
-    needs: prepare
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        arch: [amd64, arm64]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install Zig
-        uses: goto-bus-stop/setup-zig@v2
-        with:
-          version: 0.16.0
-
-      - name: Build binary
-        run: |
-          if [ "${{ matrix.arch }}" = "amd64" ]; then
-            TARGET="x86_64-linux-musl"
-          else
-            TARGET="aarch64-linux-musl"
-          fi
-          zig build -Doptimize=ReleaseFast -Dtarget=${TARGET}
-
-      - name: Install melange
-        uses: chainguard-dev/actions/setup-melange@main
-
-      - name: Download signing key
-        uses: actions/download-artifact@v4
-        with:
-          name: signing-key
-          path: .
-
-      - name: Build APK with melange
-        run: |
-          melange build melange.yaml \
-            --arch ${{ matrix.arch }} \
-            --out-dir packages/ \
-            --source-dir . \
-            --signing-key melange.rsa
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: apk-${{ matrix.arch }}
-          path: packages/
-
-  image:
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Download APKs
-        uses: actions/download-artifact@v4
-        with:
-          pattern: apk-*
-          merge-multiple: true
-          path: packages/
-
-      - name: Download signing key
-        uses: actions/download-artifact@v4
-        with:
-          name: signing-key
-          path: .
-
-      - name: Install apko
-        run: |
-          go install chainguard.dev/apko@latest
-          echo "$(go env GOPATH)/bin" >> $GITHUB_PATH
-
-      - name: Build OCI image with apko
-        run: |
-          apko build apko.yaml \
-            shieldcn:latest \
-            apko.tar \
-            --arch amd64,arm64 \
-            --repository-append packages/ \
-            --keyring-append melange.rsa.pub
-
-      - name: Set image name
-        if: startsWith(github.ref, 'refs/tags/')
-        run: echo "IMAGE_NAME=ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')" >> $GITHUB_ENV
-
-      - name: Publish to GHCR (tags only)
-        if: startsWith(github.ref, 'refs/tags/')
-        run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-          apko publish apko.yaml \
-            ${{ env.IMAGE_NAME }}:${{ github.ref_name }} \
-            --arch amd64,arm64 \
-            --repository-append packages/ \
-            --keyring-append melange.rsa.pub
+            dist/packages/
+            dist/melange.rsa.pub

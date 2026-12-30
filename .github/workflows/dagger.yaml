@@ -7,36 +7,21 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
   dagger:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install Zig
-        uses: goto-bus-stop/setup-zig@v2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          version: 0.16.0
+          persist-credentials: false
 
       - name: Install Dagger CLI
-        run: |
-          cd /usr/local
-          curl -L https://dl.dagger.io/dagger/install.sh | DAGGER_VERSION=0.21.9 sh
-          cd -
+        run: ci/scripts/install-dagger.sh
 
-      - name: Cache Zig dependencies
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cache/zig
-            zig-cache
-            zig-out
-          key: ${{ runner.os }}-zig-${{ hashFiles('**/*.zig', 'build.zig.zon') }}
-          restore-keys: |
-            ${{ runner.os }}-zig-
+      - name: Check action pins
+        run: dagger call pins --arg-0=.
 
       - name: Dagger Lint
         run: dagger call lint --arg-0=.
@@ -57,7 +42,7 @@ jobs:
         run: dagger call container --arg-0=. --arg-1=aarch64 export --path=./shieldcn-aarch64.tar
 
       - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: build-artifacts
           path: |
@@ -65,3 +50,49 @@ jobs:
             ./build-aarch64
             ./shieldcn-amd64.tar
             ./shieldcn-aarch64.tar
+
+  # The Dockerfile image, on a native runner per architecture, never pushed.
+  image:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Dagger CLI
+        run: ci/scripts/install-dagger.sh
+
+      - name: Probe the image as a Dagger service
+        run: dagger call dockerfile-check --arg-0=. --arg-1="linux/$ARCH"
+
+      - name: Export the image
+        run: dagger call docker-image --arg-0=. --arg-1="linux/$ARCH" export --path=./image.tar
+
+      - name: Wait for Docker to report it healthy
+        run: ci/scripts/healthcheck.sh ./image.tar "$ARCH"
+
+  # Outside Dagger, because it runs the commands as a reader would type them.
+  readme:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Zig
+        run: ci/scripts/install-zig.sh
+
+      - name: Run the README and compare it with the committed one
+        run: ci/scripts/check-readme.sh

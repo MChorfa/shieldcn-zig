@@ -31,4 +31,5 @@ zig build test --system zig-pkg -Doptimize=ReleaseSafe --summary all
 - The limit of 64 connections, the 5 seconds a client gets and the limit of 1 million pixels have no automated test.
 - The host list applies to the first address. A redirect without a token may lead to any host.
 - The provider tests use plain HTTP on 127.0.0.1, so they do not cover TLS.
-- Release images have no build provenance.
+- No release has build provenance yet. The workflow asks for it, and only a release can show that it works.
+- Release signatures use P-256, under a [time-limited exception](signing-exception.md).
