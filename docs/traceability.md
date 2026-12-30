@@ -32,3 +32,4 @@ zig build test --system zig-pkg -Doptimize=ReleaseSafe --summary all
 - The host list applies to the first address. A redirect without a token may lead to any host.
 - The provider tests use plain HTTP on 127.0.0.1, so they do not cover TLS.
 - No release has build provenance yet. The workflow asks for it, and only a release can show that it works.
+- Release signatures use P-256, under a [time-limited exception](signing-exception.md).
