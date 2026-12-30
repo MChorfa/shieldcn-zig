@@ -99,6 +99,7 @@ test {
     _ = @import("providers/github.zig");
     _ = @import("providers/gitlab.zig");
     _ = @import("providers/fetch.zig");
+    _ = @import("providers/fetch_test.zig");
     _ = @import("cache/backoff.zig");
     _ = @import("cache/lru.zig");
     _ = @import("net/egress.zig");
