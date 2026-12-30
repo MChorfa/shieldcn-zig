@@ -1,0 +1,72 @@
+contract: 1
+name: shieldcn-zig
+kind: service
+summary: "Draws README badges as SVG, PNG or JSON on your own machine, so a page view never calls a badge service."
+stage: { is: experiment, means: "Routes follow shieldcn. Some query parameters are accepted and ignored; see the limits." }
+use_when:
+  - "Your repository is private or offline and a public badge service cannot reach it"
+  - "A build should draw a badge from its own result and commit the file"
+avoid_when:
+  - "You want badges without running anything. Use shields.io or shieldcn.dev"
+  - "You need an exact visual match with shieldcn. The font differs"
+start:
+  needs:
+    - { what: "Zig 0.16.0", run: "zig version", see: "0.16.0" }
+  steps:
+    - do: "Build it. The dependencies are in the repository, so this needs no network"
+      run: "zig build --system zig-pkg -Doptimize=ReleaseSafe"
+      makes: "zig-out/bin/shieldcn"
+      timeout_s: 900
+    - do: "Start the server with every network provider turned off"
+      run: "./zig-out/bin/shieldcn serve --offline --port 5335"
+      ready: "curl -sf http://127.0.0.1:5335/health"
+    - do: "Draw a badge, then open the file"
+      run: "curl -s 'http://127.0.0.1:5335/badge/build-passing-green.svg' -o badge.svg"
+      makes: "badge.svg"
+tasks:
+  - do: "Draw a small badge that reads well on light and dark pages"
+    run: "curl -s 'http://127.0.0.1:5335/badge/build-passing-green.svg?wcag=3&size=sm' -o small.svg"
+    makes: "small.svg"
+  - do: "Get a PNG for a place that refuses SVG"
+    run: "curl -s http://127.0.0.1:5335/badge/build-passing-green.png -o badge.png"
+    makes: "badge.png"
+  - do: "Read a badge back as data, to check what it says before you publish it"
+    run: "curl -s http://127.0.0.1:5335/badge/build-passing-green.json"
+    see: '"message":"passing"'
+  - do: "Store a value from a script and show it as a badge until the server stops"
+    run: |
+      curl -s -X PUT -d '{"label":"deploy","value":"blue","color":"blue"}' http://127.0.0.1:5335/memo/deploy
+      curl -s http://127.0.0.1:5335/memo/deploy.json
+    see: '"label":"deploy","message":"blue"'
+claims:
+  - id: unit-tests
+    says: "The unit tests pass, including the contrast check for each `wcag=3` color."
+    by: tested
+    run: "zig build test --system zig-pkg -Doptimize=ReleaseSafe --summary all"
+    count: '(\d+)/\d+ tests passed'
+    badge: unit tests
+    timeout_s: 900
+  - id: requests
+    says: "One server answers 100 badge requests in a row without stopping."
+    by: tested
+    run: |
+      for i in $(seq 100); do curl -sf -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:5335/badge/n-$i-green.svg; done | sort | uniq -c
+    count: '(\d+) HTTP 200'
+    badge: requests
+limits:
+  - "GitHub and GitLab badges call their APIs without a token, because nothing loads one. Anonymous rate limits apply."
+  - "Nothing is cached. `src/cache/lru.zig` exists but the server does not use it."
+  - "A hyphen in a static badge's message moves text into the label: `version-1.0-rc1-blue` reads as `version-1.0` and `rc1`."
+  - "`font` has no effect, and `theme=enterprise` and `theme=custom` look the same as `dark`."
+  - "`dagger call test` compiles the code but does not run the unit tests."
+  - "The release workflow signs images with cosign but makes no SLSA provenance. That step was removed."
+  - "On x86_64 Linux, Zig 0.16.0 crashed while compiling the unit tests in Debug mode. Use `-Doptimize=ReleaseSafe`."
+  - "The server handles one request at a time and has no TLS. Put a proxy in front of it."
+links:
+  - { to: "docs/reference.md", for: "Every route and query parameter" }
+  - { to: "docs/providers/github.md", for: "Live GitHub numbers" }
+  - { to: "docs/providers/npm.md", for: "Live npm versions and downloads" }
+  - { to: "https://github.com/jal-co/shieldcn", for: "The original shieldcn this follows" }
+owner: "MChorfa. Open an issue on GitHub"
+license: { name: "MIT", file: "LICENSE" }
+badges: { renderer: shieldcn, dir: docs/readme }
