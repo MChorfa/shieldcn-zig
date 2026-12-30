@@ -15,12 +15,16 @@ const gitlab = @import("../providers/gitlab.zig");
 pub const Context = struct {
     allocator: std.mem.Allocator,
     io: std.Io,
+    /// Guards the memo store and the token pools. Never held during a network call.
+    lock: *std.Io.Mutex,
     memo_store: *memo.MemoStore,
     github_tokens: *token_pool.TokenPool,
     gitlab_tokens: *token_pool.TokenPool,
     /// When true, network providers return "offline" badges immediately.
     offline: bool = false,
 };
+
+const no_npm: types.BadgeData = .{ .label = "npm", .value = "unavailable" };
 
 pub const ResolveError = error{OutOfMemory};
 
@@ -36,6 +40,8 @@ pub fn resolveBadge(ctx: Context, route: router.Route) ResolveError!?types.Badge
 
     if (std.mem.eql(u8, route.provider, "memo")) {
         const key = if (route.segments.len > 1) route.segments[1] else "default";
+        ctx.lock.lockUncancelable(ctx.io);
+        defer ctx.lock.unlock(ctx.io);
         const entry = ctx.memo_store.get(key) orelse return .{
             .label = "memo",
             .value = "not found",
@@ -63,12 +69,12 @@ pub fn resolveBadge(ctx: Context, route: router.Route) ResolveError!?types.Badge
         }
 
         if (std.mem.eql(u8, metric, "version") or std.mem.eql(u8, metric, "v")) {
-            return npm.getNpmVersion(ctx.allocator, pkg, route.query.tag, ctx.io) catch null;
+            return (npm.getNpmVersion(ctx.allocator, pkg, route.query.tag, ctx.io) catch null) orelse no_npm;
         } else if (std.mem.eql(u8, metric, "downloads")) {
             const period = route.query.period orelse "last-month";
-            return npm.getNpmDownloads(ctx.allocator, pkg, period, ctx.io) catch null;
+            return (npm.getNpmDownloads(ctx.allocator, pkg, period, ctx.io) catch null) orelse no_npm;
         } else if (std.mem.eql(u8, metric, "license")) {
-            return npm.getNpmLicense(ctx.allocator, pkg, ctx.io) catch null;
+            return (npm.getNpmLicense(ctx.allocator, pkg, ctx.io) catch null) orelse no_npm;
         }
         return .{ .label = "npm", .value = metric };
     }
@@ -80,7 +86,7 @@ pub fn resolveBadge(ctx: Context, route: router.Route) ResolveError!?types.Badge
         const owner = route.segments[2];
         const repo = route.segments[3];
         for (route.segments[2..]) |s| if (!egress.isPlainName(s)) return .{ .label = route.provider, .value = "invalid path" };
-        const token = if (ctx.github_tokens.next()) |t| t.value else null;
+        const token = nextToken(ctx, ctx.github_tokens);
 
         var result: ?types.BadgeData = null;
         if (std.mem.eql(u8, metric, "stars")) {
@@ -98,7 +104,7 @@ pub fn resolveBadge(ctx: Context, route: router.Route) ResolveError!?types.Badge
         } else if (std.mem.eql(u8, metric, "contributors")) {
             result = github.getGitHubContributors(ctx.allocator, owner, repo, token, ctx.io) catch null;
         }
-        return result orelse .{ .label = "github", .value = metric };
+        return result orelse .{ .label = metric, .value = "unavailable" };
     }
 
     if (std.mem.eql(u8, route.provider, "gitlab")) {
@@ -108,7 +114,7 @@ pub fn resolveBadge(ctx: Context, route: router.Route) ResolveError!?types.Badge
         const owner = route.segments[2];
         const repo = route.segments[3];
         for (route.segments[2..]) |s| if (!egress.isPlainName(s)) return .{ .label = route.provider, .value = "invalid path" };
-        const token = if (ctx.gitlab_tokens.next()) |t| t.value else null;
+        const token = nextToken(ctx, ctx.gitlab_tokens);
 
         var result: ?types.BadgeData = null;
         if (std.mem.eql(u8, metric, "stars")) {
@@ -123,8 +129,15 @@ pub fn resolveBadge(ctx: Context, route: router.Route) ResolveError!?types.Badge
             const branch = if (route.segments.len > 4) route.segments[4] else "main";
             result = gitlab.getGitLabPipeline(ctx.allocator, owner, repo, branch, token, ctx.io) catch null;
         }
-        return result orelse .{ .label = "gitlab", .value = metric };
+        return result orelse .{ .label = metric, .value = "unavailable" };
     }
 
     return .{ .label = route.provider, .value = "n/a" };
+}
+
+/// Tokens are only added at start-up, so the text stays valid after the lock is released.
+fn nextToken(ctx: Context, pool: *token_pool.TokenPool) ?[]const u8 {
+    ctx.lock.lockUncancelable(ctx.io);
+    defer ctx.lock.unlock(ctx.io);
+    return if (pool.next()) |t| t.value else null;
 }

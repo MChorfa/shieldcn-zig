@@ -1,22 +1,7 @@
 const std = @import("std");
 
 /// shieldcn-zig — db/memo.zig
-/// Memo badge storage: key-value persistence for static/dynamic badges.
-/// Phase 7: SQLite-backed with optional SQLCipher encryption.
-///
-/// Schema:
-///   CREATE TABLE IF NOT EXISTS memo_badges (
-///     key TEXT PRIMARY KEY,         -- e.g. "npm/react"
-///     label TEXT NOT NULL,
-///     value TEXT NOT NULL,
-///     color TEXT,
-///     link TEXT,
-///     created_at INTEGER NOT NULL,  -- unix seconds
-///     expires_at INTEGER            -- null = never
-///   );
-///
-/// For now: in-memory HashMap fallback. SQLite C bindings added
-/// when dependency management is wired.
+/// Values set with PUT, kept in memory until the server stops.
 pub const MemoEntry = struct {
     key: []const u8,
     label: []const u8,
@@ -26,6 +11,9 @@ pub const MemoEntry = struct {
     created_at: i64,
     expires_at: ?i64,
 };
+
+/// Anyone who can reach the server can store a value, so the store has a limit.
+pub const max_entries = 1000;
 
 pub const MemoStore = struct {
     allocator: std.mem.Allocator,
@@ -76,6 +64,8 @@ pub const MemoStore = struct {
             if (old.color) |c| self.allocator.free(c);
             if (old.link) |l| self.allocator.free(l);
         }
+
+        if (self.entries.count() >= max_entries) return error.Full;
 
         const now = nowSeconds();
         const expires = if (ttl_seconds) |ttl| now + ttl else null;
@@ -199,4 +189,16 @@ test "MemoStore delete" {
     store.delete("npm/react");
 
     try std.testing.expectEqual(null, store.get("npm/react"));
+}
+
+test "a full store refuses new keys and still updates old ones" {
+    var store = MemoStore.init(std.testing.allocator);
+    defer store.deinit();
+    var buf: [8]u8 = undefined;
+    for (0..max_entries) |i| {
+        try store.set(try std.fmt.bufPrint(&buf, "{d}", .{i}), "l", "v", null, null, null);
+    }
+    try std.testing.expectError(error.Full, store.set("new", "l", "v", null, null, null));
+    try store.set("7", "l", "changed", null, null, null);
+    try std.testing.expectEqualStrings("changed", store.get("7").?.value);
 }

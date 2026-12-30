@@ -185,6 +185,7 @@ fn decodeUrlComponent(allocator: std.mem.Allocator, input: []const u8) ![]const 
         }
     }
 
+    if (!std.unicode.utf8ValidateSlice(result.items)) return error.InvalidPath;
     return try result.toOwnedSlice(allocator);
 }
 

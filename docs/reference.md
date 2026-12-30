@@ -20,6 +20,9 @@ curl -s 'http://127.0.0.1:5335/badge/build-passing-green.svg?size=sm'
 | `/gitlab/{metric}/{owner}/{repo}` | `stars` `forks` `issues` `merge-requests` `pipeline` | yes |
 | `/health` | `{"status":"ok"}`, with no file extension | no |
 
+Text may use any Western European character. The server draws one it lacks as `?`.
+When a provider fails or takes over 5 seconds, its badge says `unavailable`.
+
 With `--offline`, the npm, GitHub and GitLab routes answer with a badge that says `offline`.
 An unknown route or a path the server cannot parse still answers HTTP 200, with a badge that says `n/a` or `invalid`.
 Request the `.json` form and compare it when that matters.

@@ -30,6 +30,9 @@ tasks:
   - do: "Get a PNG for a place that refuses SVG"
     run: "curl -s http://127.0.0.1:5335/badge/build-passing-green.png -o badge.png"
     makes: "badge.png"
+  - do: "Use accents, and `--` for a hyphen"
+    run: "curl -s 'http://127.0.0.1:5335/badge/qualité-pré--production-green.json'"
+    see: '"message":"pré-production"'
   - do: "Read a badge back as data, to check what it says before you publish it"
     run: "curl -s http://127.0.0.1:5335/badge/build-passing-green.json"
     see: '"message":"passing"'
@@ -40,25 +43,26 @@ tasks:
     see: '"label":"deploy","message":"blue"'
 claims:
   - id: unit-tests
-    says: "The unit tests pass. They cover contrast, text in PNGs, hostile colors and the host list."
+    says: "The unit tests pass. They cover accents, contrast, text in PNGs, hostile colors and the host list."
     by: tested
     run: "zig build test --system zig-pkg -Doptimize=ReleaseSafe --summary all"
     count: '(\d+)/\d+ tests passed'
     badge: unit tests
     timeout_s: 900
   - id: requests
-    says: "One server answers 100 badge requests in a row without stopping."
+    says: "It answers 100 requests in a row while 40 other clients are connected and silent."
     by: tested
     run: |
-      for i in $(seq 100); do curl -sf -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:5335/badge/n-$i-green.svg; done | sort | uniq -c
+      for i in $(seq 40); do sleep 4 < /dev/tcp/127.0.0.1/5335 & done
+      for i in $(seq 100); do curl -sf -m 1 -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:5335/badge/n-$i-green.svg; done | sort | uniq -c
     count: '(\d+) HTTP 200'
     badge: requests
 limits:
-  - "Live GitHub, GitLab and npm badges are not covered by the tests. Token handling was tried against a local server only."
-  - "The server handles one request at a time, with no TLS or login. A provider that never answers blocks everyone."
-  - "Text outside printable ASCII, such as accented letters, leaves a gap."
+  - "Live GitHub, GitLab and npm badges have no automated test. They were tried by hand against a local server that imitates them."
+  - "There is no TLS or login. Anyone who can reach the server can store memo values. Put a proxy in front of it."
+  - "Text is limited to Western European characters. Others, and accents typed as separate marks, show as `?`."
   - "`gradient` is ignored."
-  - "Releases are signed with cosign in the workflow but carry no SLSA provenance."
+  - "The release workflow signs images with cosign but makes no SLSA provenance."
   - "The `Dockerfile` and the Dagger `test` function were changed and have not been run since."
 links:
   - { to: "docs/reference.md", for: "Every route and query parameter" }

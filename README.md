@@ -4,7 +4,7 @@
 
 Draws README badges as SVG, PNG or JSON on your own machine, so a page view never calls a badge service.
 
-[![unit tests: 87 passed](docs/readme/unit-tests.svg)](#what-is-checked)
+[![unit tests: 89 passed](docs/readme/unit-tests.svg)](#what-is-checked)
 [![requests: 100 passed](docs/readme/requests.svg)](#what-is-checked)
 
 **Stage: experiment.** Routes follow shieldcn. Live provider badges have no automated test yet.
@@ -67,6 +67,14 @@ curl -s http://127.0.0.1:5335/badge/build-passing-green.png -o badge.png
 
 This creates `badge.png`.
 
+**Use accents, and `--` for a hyphen.**
+
+```sh
+curl -s 'http://127.0.0.1:5335/badge/qualité-pré--production-green.json'
+```
+
+You see `"message":"pré-production"`.
+
 **Read a badge back as data, to check what it says before you publish it.**
 
 ```sh
@@ -90,16 +98,16 @@ You see `"label":"deploy","message":"blue"`.
 
 | Claim | How | Last result |
 | --- | --- | --- |
-| The unit tests pass. They cover contrast, text in PNGs, hostile colors and the host list. | tested: `zig build test --system zig-pkg -Doptimize=ReleaseSafe --summary all` | 87 passed |
-| One server answers 100 badge requests in a row without stopping. | tested: `for i in $(seq 100); do curl -sf -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:5335/badge/n-$i-green.svg; done \| sort \| uniq -c` | 100 passed |
+| The unit tests pass. They cover accents, contrast, text in PNGs, hostile colors and the host list. | tested: `zig build test --system zig-pkg -Doptimize=ReleaseSafe --summary all` | 89 passed |
+| It answers 100 requests in a row while 40 other clients are connected and silent. | tested: `for i in $(seq 40); do sleep 4 < /dev/tcp/127.0.0.1/5335 & done && for i in $(seq 100); do curl -sf -m 1 -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:5335/badge/n-$i-green.svg; done \| sort \| uniq -c` | 100 passed |
 
 ## Known limits
 
-- Live GitHub, GitLab and npm badges are not covered by the tests. Token handling was tried against a local server only.
-- The server handles one request at a time, with no TLS or login. A provider that never answers blocks everyone.
-- Text outside printable ASCII, such as accented letters, leaves a gap.
+- Live GitHub, GitLab and npm badges have no automated test. They were tried by hand against a local server that imitates them.
+- There is no TLS or login. Anyone who can reach the server can store memo values. Put a proxy in front of it.
+- Text is limited to Western European characters. Others, and accents typed as separate marks, show as `?`.
 - `gradient` is ignored.
-- Releases are signed with cosign in the workflow but carry no SLSA provenance.
+- The release workflow signs images with cosign but makes no SLSA provenance.
 - The `Dockerfile` and the Dagger `test` function were changed and have not been run since.
 
 ## Where next

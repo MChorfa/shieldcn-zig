@@ -10,6 +10,7 @@ Only use fonts whose license allows redistribution. These three are under the
 SIL Open Font License; their license texts are in fonts/.
 """
 import sys
+import unicodedata
 from pathlib import Path
 
 from fontTools.pens.svgPathPen import SVGPathPen
@@ -22,6 +23,16 @@ FONTS = {"inter": "inter", "geist": "geist-sans", "geist_mono": "geist-mono"}
 def table(source: Path) -> str:
     font = TTFont(source)
     cmap, glyphs, hhea = font.getBestCmap(), font.getGlyphSet(), font["hhea"]
+
+    def glyph(code: int) -> str:
+        name = cmap[code]  # A missing ASCII glyph should stop the build, not draw a gap.
+        pen = SVGPathPen(glyphs)
+        glyphs[name].draw(TransformPen(pen, (1, 0, 0, -1, 0, 0)))  # SVG y points down
+        return f'.{{ .advance_width = {font["hmtx"][name][0]}, .path = "{pen.getCommands()}" }}'
+
+    # Accents, punctuation and currency. Marks that combine with a letter are left out,
+    # because nothing here can position them.
+    more = [c for c in sorted(cmap) if c >= 0xA0 and c != 0xAD and unicodedata.category(chr(c))[0] not in "MC"]
     out = [
         f"// Generated from {source.name} by tools/extract_glyphs.py. Do not edit.",
         "// License: SIL Open Font License 1.1, see fonts/.",
@@ -31,15 +42,14 @@ def table(source: Path) -> str:
         f"    .units_per_em = {font['head'].unitsPerEm},",
         f"    .ascent = {hhea.ascent},",
         f"    .descent = {-hhea.descent},",
-        "    .glyphs = &.{",
+        "    .ascii = &.{",
+        *(f"        {glyph(c)}, // 0x{c:02X}" for c in range(0x20, 0x7F)),
+        "    },",
+        "    .more = &.{",
+        *(f"        .{{ .code = 0x{c:04X}, .glyph = {glyph(c)} }}," for c in more),
+        "    },",
     ]
-    for code in range(0x20, 0x7F):
-        name = cmap[code]  # A missing glyph should stop the build, not draw a gap.
-        pen = SVGPathPen(glyphs)
-        glyphs[name].draw(TransformPen(pen, (1, 0, 0, -1, 0, 0)))  # SVG y points down
-        path = pen.getCommands()
-        out.append(f'        .{{ .advance_width = {font["hmtx"][name][0]}, .path = "{path}" }}, // 0x{code:02X}')
-    return "\n".join(out + ["    },", "};", ""])
+    return "\n".join(out + ["};", ""])
 
 
 def main() -> None:
