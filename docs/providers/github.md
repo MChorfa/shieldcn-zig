@@ -12,8 +12,8 @@ All endpoints follow the pattern: `/github/{metric}/{owner}/{repo}.svg`
 | -------------- | --------------------------- | --------------------------------------- |
 | `stars`        | Repository stargazers count | `/repos/{owner}/{repo}`                 |
 | `forks`        | Repository forks count      | `/repos/{owner}/{repo}`                 |
-| `issues`       | Open issues count           | `/repos/{owner}/{repo}`                 |
-| `pulls`        | Open pull requests count    | `/repos/{owner}/{repo}`                 |
+| `issues`       | Open issues count           | `/search/issues`                        |
+| `pulls`        | Open pull requests count    | `/search/issues`                        |
 | `release`      | Latest release tag          | `/repos/{owner}/{repo}/releases/latest` |
 | `commits`      | Last commit date            | `/repos/{owner}/{repo}`                 |
 | `contributors` | Contributor count           | `/repos/{owner}/{repo}/contributors`    |
@@ -191,4 +191,5 @@ If rate limits are exceeded, the badge will show an error state.
 
 - The `commits` badge shows the full ISO 8601 date string.
 - The `release` badge shows the tag name.
-- The `contributors` badge counts the total number of contributors.
+- The `contributors` badge shows `100+` from 100 contributors up.
+- `issues` and `pulls` use the search API, which GitHub limits more tightly than the rest.

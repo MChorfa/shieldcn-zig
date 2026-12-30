@@ -97,6 +97,7 @@ test {
     _ = @import("server/http.zig");
     _ = @import("providers/static.zig");
     _ = @import("providers/npm.zig");
+    _ = @import("providers/github.zig");
     _ = @import("providers/gitlab.zig");
     _ = @import("providers/fetch.zig");
     _ = @import("cache/backoff.zig");

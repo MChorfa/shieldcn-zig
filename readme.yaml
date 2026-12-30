@@ -58,7 +58,7 @@ claims:
     count: '(\d+) HTTP 200'
     badge: requests
 limits:
-  - "Live GitHub, GitLab and npm badges have no automated test. They were tried by hand against a local server that imitates them."
+  - "Live GitHub, GitLab and npm badges have no automated test. They were tried by hand against the real services, without a token."
   - "There is no TLS or login. Anyone who can reach the server can store memo values. Put a proxy in front of it."
   - "Text is limited to Western European characters. Others, and accents typed as separate marks, show as `?`."
   - "`gradient` is ignored."
