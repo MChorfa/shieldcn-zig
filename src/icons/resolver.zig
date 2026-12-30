@@ -7,24 +7,7 @@ const embedded = @import("embedded.zig");
 /// - Wordmark variant support
 /// - SVG path extraction with viewBox preservation
 /// - Zero runtime file I/O — all icons baked into the binary
-pub const IconVariant = enum {
-    default,
-    dark,
-    light,
-    wordmark,
-    wordmark_dark,
-    wordmark_light,
-};
-
-pub const IconInfo = struct {
-    name: []const u8,
-    data: []const u8,
-    view_box: ?[]const u8,
-    fill: ?[]const u8,
-    stroke: ?[]const u8,
-    variant: IconVariant,
-};
-
+///
 /// Resolve an icon slug to embedded SVG bytes, considering dark/light mode.
 /// Returns null if no matching icon is found.
 pub fn resolveIcon(slug: []const u8, dark_mode: bool) ?[]const u8 {

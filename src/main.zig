@@ -84,7 +84,6 @@ test {
     _ = @import("util/hex.zig");
     _ = @import("util/contrast.zig");
     _ = @import("util/format.zig");
-    _ = @import("render/tokens.zig");
     _ = @import("render/themes.zig");
     _ = @import("render/raster.zig");
     _ = @import("render/colors.zig");
@@ -103,6 +102,7 @@ test {
     _ = @import("cache/backoff.zig");
     _ = @import("cache/lru.zig");
     _ = @import("net/egress.zig");
+    _ = @import("icons/auto.zig");
     _ = @import("icons/resolver.zig");
     _ = @import("icons/embedded.zig");
     _ = @import("db/memo.zig");
