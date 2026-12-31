@@ -24,7 +24,7 @@ fetch "/badge/coverage-92%25-blue.svg" "coverage-92%25-blue.svg"
 fetch "/badge/version-1.0.0-blueviolet.svg" "version-1.0.0-blueviolet.svg"
 
 # --- Feature badges (static with custom color) ---
-fetch "/badge/pure%20zig-v0.16.0-18181b.svg" "pure-zig.svg"
+fetch "/badge/pure%20zig-v0.17.1-18181b.svg" "pure-zig.svg"
 fetch "/badge/airgap-ready-18181b.svg" "airgap-ready.svg"
 fetch "/badge/qualit%C3%A9-v%C3%A9rifi%C3%A9e-green.svg" "accents.svg"
 fetch "/badge/offline-18181b.svg" "offline-mode.svg"

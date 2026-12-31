@@ -11,7 +11,7 @@ avoid_when:
   - "You need an exact visual match with shieldcn, which draws text slightly differently"
 start:
   needs:
-    - { what: "Zig 0.16.0", run: "zig version", see: "0.16.0" }
+    - { what: "Zig 0.17.1", run: "zig version", see: "0.17.1" }
   steps:
     - do: "Build it. The dependencies are in the repository, so this needs no network"
       run: "zig build --system zig-pkg -Doptimize=ReleaseSafe"

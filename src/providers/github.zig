@@ -289,8 +289,8 @@ test "contributors are counted, and a full page says so" {
     const a = std.testing.allocator;
     var buf: [64]u8 = undefined;
     try std.testing.expectEqualStrings("3", (try json.pageCountText(a, "[{\"id\":1},{\"id\":2},{\"id\":3}]", &buf)).?);
-    try std.testing.expectEqualStrings("99", (try json.pageCountText(a, "[" ++ "0," ** 98 ++ "0]", &buf)).?);
-    try std.testing.expectEqualStrings("100+", (try json.pageCountText(a, "[" ++ "0," ** 99 ++ "0]", &buf)).?);
+    try std.testing.expectEqualStrings("99", (try json.pageCountText(a, "[" ++ comptime fmt.repeat("0,", 98) ++ "0]", &buf)).?);
+    try std.testing.expectEqualStrings("100+", (try json.pageCountText(a, "[" ++ comptime fmt.repeat("0,", 99) ++ "0]", &buf)).?);
     try std.testing.expectEqual(null, try json.pageCountText(a, "{\"message\":\"Not Found\"}", &buf));
 }
 

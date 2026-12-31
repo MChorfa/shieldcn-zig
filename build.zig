@@ -43,7 +43,7 @@ pub fn build(b: *std.Build) void {
     const unit_tests = b.addTest(.{
         .name = "unit-tests",
         .root_module = test_mod,
-        // Zig 0.16.0's own x86_64 backend crashes while compiling these tests in Debug mode.
+        // Zig 0.16.0's own x86_64 backend crashed on these tests in Debug mode. Not tried with 0.17.
         .use_llvm = true,
     });
 
@@ -81,6 +81,12 @@ pub fn build(b: *std.Build) void {
 
     const ci_step = b.step("ci", "Build Dagger CI module");
     ci_step.dependOn(&ci_exe.step);
+
+    // The Dagger SDK looks for a step with this name, and without it builds everything. It
+    // brings its own Zig 0.16.0, which cannot compile the server any more. So this file and
+    // ci/ have to work with both versions.
+    const runtime_step = b.step("module-runtime", "Install the Dagger CI module for the SDK");
+    runtime_step.dependOn(&b.addInstallArtifact(ci_exe, .{}).step);
 }
 
 fn addPassthru(b: *std.Build, run: *std.Build.Step.Run) void {

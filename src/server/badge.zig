@@ -3,6 +3,7 @@ const types = @import("../core/types.zig");
 const svg = @import("../render/svg.zig");
 const png = @import("../render/png.zig");
 const audit = @import("../util/audit.zig");
+const fmt = @import("../util/format.zig");
 const router = @import("router.zig");
 const params = @import("params.zig");
 const providers = @import("providers.zig");
@@ -151,13 +152,13 @@ fn sendBody(
 
 test "long text is cut between characters, and only when drawn" {
     const allocator = std.testing.allocator;
-    const exact = "é" ** max_drawn;
+    const exact = comptime fmt.repeat("é", max_drawn);
     try std.testing.expectEqual(exact, try clip(allocator, exact));
     const cut = try clip(allocator, exact ++ "x");
     defer allocator.free(cut);
     try std.testing.expectEqualStrings(exact ++ "…", cut);
 
-    const huge = "a" ** 100_000;
+    const huge = &@as([100_000]u8, @splat('a'));
     const config = types.BadgeConfig{ .label = "license", .value = huge, .colors = .{
         .label_bg = "#111",
         .label_fg = "#fff",

@@ -123,13 +123,13 @@ test "every embedded icon draws inside its box as SVG and PNG" {
     @setEvalBranchQuota(20_000);
     var total: usize = 0;
     var failed: usize = 0;
-    inline for (@typeInfo(embedded).@"struct".decls) |decl| {
-        if (@typeInfo(@TypeOf(@field(embedded, decl.name))) == .pointer) {
+    inline for (@typeInfo(embedded).@"struct".decl_names) |name| {
+        if (@typeInfo(@TypeOf(@field(embedded, name))) == .pointer) {
             total += 1;
             // Its background square is 2 pixels wider than the icon, trimmed only by a clip.
-            const clipped = std.mem.eql(u8, decl.name, "developer_icons");
-            expectDrawn(@field(embedded, decl.name), !clipped) catch |err| {
-                std.debug.print("icon {s}: {t}\n", .{ decl.name, err });
+            const clipped = std.mem.eql(u8, name, "developer_icons");
+            expectDrawn(@field(embedded, name), !clipped) catch |err| {
+                std.debug.print("icon {s}: {t}\n", .{ name, err });
                 failed += 1;
             };
         }

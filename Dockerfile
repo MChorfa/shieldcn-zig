@@ -2,11 +2,11 @@
 # The builder runs on the build machine and cross-compiles for the target, so
 # the other architecture needs no emulator.
 FROM --platform=$BUILDPLATFORM alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc AS builder
-# Alpine 3.20 packages Zig 0.12, and this project needs 0.16.
+# Alpine 3.20 packages Zig 0.12, and this project needs 0.17.
 # Checksums are from https://ziglang.org/download/index.json
-ARG ZIG_VERSION=0.16.0
-ARG ZIG_SHA256_X86_64=70e49664a74374b48b51e6f3fdfbf437f6395d42509050588bd49abe52ba3d00
-ARG ZIG_SHA256_AARCH64=ea4b09bfb22ec6f6c6ceac57ab63efb6b46e17ab08d21f69f3a48b38e1534f17
+ARG ZIG_VERSION=0.17.1
+ARG ZIG_SHA256_X86_64=3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
+ARG ZIG_SHA256_AARCH64=a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795
 RUN apk add --no-cache curl tar xz && \
     case "$(uname -m)" in \
       x86_64) sum="$ZIG_SHA256_X86_64" ;; \

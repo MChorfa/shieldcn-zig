@@ -113,7 +113,7 @@ test "the shipped rule stops a loopback URL before it connects" {
 // ---- credentials and redirects ------------------------------------------
 
 fn expectNoCredential(request: []const u8, sentinel: []const u8) !void {
-    try testing.expect(std.ascii.indexOfIgnoreCase(request, "authorization") == null);
+    try testing.expect(std.ascii.findIgnoreCase(request, "authorization") == null);
     try testing.expect(std.mem.indexOf(u8, request, sentinel) == null);
 }
 
@@ -147,7 +147,7 @@ fn checkRedirect(comptime status: []const u8) !void {
 
     try testing.expectEqualStrings("moved", body);
     // The origin did get it, so its absence at the target means something.
-    try testing.expect(std.ascii.indexOfIgnoreCase(origin.request(0), "\r\nauthorization: ") != null);
+    try testing.expect(std.ascii.findIgnoreCase(origin.request(0), "\r\nauthorization: ") != null);
     try testing.expect(std.mem.indexOf(u8, origin.request(0), &sentinel) != null);
     try testing.expectEqual(1, target.count);
     try testing.expect(std.mem.startsWith(u8, target.request(0), "GET /new HTTP/1.1\r\n"));

@@ -1,6 +1,6 @@
 {
   "contract": 1,
-  "source_sha256": "035fb0eb38880effbe7655324a05271463dea6d52fdd3da9f329d33b685f40fd",
+  "source_sha256": "49fcebe34ce1606ca12a843b9642d5e6feace747ef03e1b68682b3734bce98ad",
   "results": {
     "claim.requests": {
       "ok": true,
@@ -8,7 +8,7 @@
     },
     "claim.unit-tests": {
       "ok": true,
-      "count": 139
+      "count": 140
     },
     "need.1": {
       "ok": true
@@ -40,6 +40,6 @@
   },
   "badge_sha256": {
     "docs/readme/requests.svg": "78dbce8b2b9d3e4fb52365d466ea2fcdad7bb558445ffee721fb29b496c1dcd5",
-    "docs/readme/unit-tests.svg": "4f0cbec7f74ec83b231b04455629c189c397f43838a8c40dce34f9170f384241"
+    "docs/readme/unit-tests.svg": "11857b77f2c6d1db2f553333fbaf3ec59cb716f66b5333c5f0ac581b3923dd40"
   }
 }

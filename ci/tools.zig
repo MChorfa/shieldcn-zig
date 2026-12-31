@@ -30,14 +30,14 @@ pub const Arch = enum {
     }
 };
 
-// Zig 0.16.0, checksums from https://ziglang.org/download/index.json
+// Zig 0.17.1, checksums from https://ziglang.org/download/index.json
 const zig_x86_64: Download = .{
-    .url = "https://ziglang.org/download/0.16.0/zig-x86_64-linux-0.16.0.tar.xz",
-    .sha256 = "70e49664a74374b48b51e6f3fdfbf437f6395d42509050588bd49abe52ba3d00",
+    .url = "https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz",
+    .sha256 = "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a",
 };
 const zig_aarch64: Download = .{
-    .url = "https://ziglang.org/download/0.16.0/zig-aarch64-linux-0.16.0.tar.xz",
-    .sha256 = "ea4b09bfb22ec6f6c6ceac57ab63efb6b46e17ab08d21f69f3a48b38e1534f17",
+    .url = "https://ziglang.org/download/0.17.1/zig-aarch64-linux-0.17.1.tar.xz",
+    .sha256 = "a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795",
 };
 
 // Release tool checksums are the asset digests GitHub reports for each tag.
@@ -136,7 +136,7 @@ pub fn baseImage(ctx: *dagger.module.Context) !dagger.Container {
     return ctr.from(alpine, null);
 }
 
-/// Alpine with Zig 0.16.0 unpacked from a checksum-verified tarball.
+/// Alpine with Zig 0.17.1 unpacked from a checksum-verified tarball.
 pub fn zigContainer(ctx: *dagger.module.Context) !dagger.Container {
     const archive = switch (try engineArch(ctx)) {
         .x86_64 => zig_x86_64,

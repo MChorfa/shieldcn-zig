@@ -63,6 +63,6 @@ test "a request that ends early or is too large is refused" {
     var reader: Reader = undefined;
     try receive(&.{"PUT /memo/a HTTP/1.1\r\nContent-Length: 28\r\n\r\n{\"la"}, &reader);
     try testing.expectError(error.ReadFailed, reader.result);
-    try receive(&.{"GET /" ++ "a" ** 5000}, &reader);
+    try receive(&.{"GET /" ++ @as([5000]u8, @splat('a'))}, &reader);
     try testing.expectError(error.RequestTooLarge, reader.result);
 }
