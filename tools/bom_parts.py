@@ -3,7 +3,7 @@
 
     tools/bom_parts.py check              fail if tools/bom-parts.json is out of date
     tools/bom_parts.py current            fail if the BOM in compliance/ was made from an older list
-    tools/bom_parts.py refresh            read changed GitHub Actions again (network)
+    tools/bom_parts.py refresh            check action tags and read changed actions (network)
     tools/bom_parts.py syft REAL ARGS...  run syft, then add the parts to its output
 
 syft finds the GitHub Actions but not their licenses or contents, and it does
@@ -19,7 +19,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 LIST = ROOT / "tools" / "bom-parts.json"
-USES = re.compile(r"^\s*(?:-\s+)?uses:\s+([^@\s]+)@([0-9a-f]{40})\s+#\s*(\S+)", re.M)
+BUILD_FILES = [".github", "ci", "Dockerfile", "apko.yaml", "build.zig.zon", "dagger.json", "melange.yaml"]
+ANY_USES = re.compile(r"""\buses["']?\s*:\s*(.*)""")
+PINNED_USES = re.compile(r"([^@\s\"']+)@([0-9a-f]{40})\s+#\s*(v\S+)\s*")
+PIN = re.compile(r'\b(?:[0-9a-f]{64}|[0-9a-f]{40})\b|(?<=\.hash = ")[^"]+')
 LICENSES = {
     "MIT": "permission is hereby granted, free of charge",
     "Apache-2.0": "apache license version 2.0",
@@ -57,12 +60,27 @@ def upstream(url, commit):
         return [(n, git("cat-file", "blob", f"{commit}:{n}")) for n in names]
 
 
+def build_files():
+    for name in BUILD_FILES:
+        path = ROOT / name
+        yield from sorted(p for p in path.rglob("*") if p.is_file()) if path.is_dir() else [path]
+
+
 def used_actions():
+    """Each action with its commit and version. One that is not pinned is an error, not a skip."""
     found = {}
-    for path in sorted((ROOT / ".github" / "workflows").iterdir()):
-        for name, commit, version in USES.findall(path.read_text()):
-            if found.setdefault(name, (commit, version)) != (commit, version):
-                sys.exit(f"{name} is pinned to two different commits")
+    for path in build_files():
+        if path.suffix not in (".yml", ".yaml") or ".github" not in path.parts:
+            continue
+        for value in ANY_USES.findall(path.read_text()):
+            if value.startswith("./"):
+                continue
+            pinned = PINNED_USES.fullmatch(value)
+            if not pinned:
+                sys.exit(f"{path.name}: not pinned to a commit with a version comment: {value}")
+            name, *pin = pinned.groups()
+            if found.setdefault(name, pin) != pin:
+                sys.exit(f"{name} is pinned in two different ways")
     return found
 
 
@@ -72,7 +90,7 @@ def load():
 
 def check():
     parts, errors = load(), []
-    listed = {n: (a["commit"], a["version"]) for n, a in parts["actions"].items()}
+    listed = {n: [a["commit"], a["version"]] for n, a in parts["actions"].items()}
     used = used_actions()
     for name in sorted(listed.keys() | used.keys()):
         if listed.get(name) != used.get(name):
@@ -86,11 +104,14 @@ def check():
                 errors.append(f"{part['name']}: {file} has changed, so check where it now comes from")
         if "folder" in part and digest(tree(ROOT / part["folder"])) != part["hash"]["content"]:
             errors.append(f"{part['name']}: {part['folder']} has changed")
-    pins = " ".join(json.dumps(p) for p in parts["parts"])
-    for file in ("build.zig.zon", "ci/tools.zig"):
-        for pin in re.findall(r'\.hash = "([^"]+)"|x86_64: Download = \{[^}]*?\.sha256 = "([0-9a-f]{64})"|@sha256:([0-9a-f]{64})', (ROOT / file).read_text()):
-            if "".join(pin) not in pins:
-                errors.append(f"{file} pins {''.join(pin)}, which is not in the list")
+        pins_content = part["hash"]["content"] in part.get("pinned_in", {}).values()
+        if part["scope"] == "required" and not (pins_content or "folder" in part or "unchanged" in part):
+            errors.append(f"{part['name']}: ships in the server, but nothing ties the list to its content")
+    known = LIST.read_text()
+    for path in build_files():
+        for pin in sorted(set(PIN.findall(path.read_text()))):
+            if pin not in known:
+                errors.append(f"{path.relative_to(ROOT)} pins {pin}, which is not in the list")
     if errors:
         sys.exit("tools/bom-parts.json is out of date:\n  " + "\n  ".join(errors))
     print(f"parts list matches: {len(listed)} actions, {len(parts['parts'])} other parts")
@@ -107,10 +128,18 @@ def current():
         sys.exit(f"the BOM is older than the parts list: {', '.join(missing)}. Run scripts/generate_sbom_oscal.sh")
 
 
+def tagged(url, version, commit):
+    refs = subprocess.run(["git", "ls-remote", url, f"refs/tags/{version}", f"refs/tags/{version}^{{}}"],
+                          check=True, capture_output=True, text=True).stdout.split()
+    return bool(refs) and refs[-2] == commit  # An annotated tag lists its commit last.
+
+
 def refresh():
     parts, old = load(), load()["actions"]
     parts["actions"] = {}
     for name, (commit, version) in sorted(used_actions().items()):
+        if not tagged(f"https://github.com/{name}", version, commit):
+            sys.exit(f"{name}: {version} is not the tag of {commit}")
         entry = old.get(name)
         if not entry or entry["commit"] != commit:
             files = upstream(f"https://github.com/{name}", commit)
@@ -131,7 +160,10 @@ def enrich(bom):
     parts = load()
     for comp in bom["components"]:
         name = comp["name"]
-        if action := parts["actions"].get(name):
+        if comp.get("purl", "").startswith("pkg:github/"):
+            action = parts["actions"].get(name)
+            if not action or action["version"] != comp["version"]:
+                sys.exit(f"syft found {name} {comp.get('version')}, which is not in the list")
             describe(comp, action["license"], "SHA-384", action["sha384"],
                      f"source files at commit {action['commit']}, see tools/bom_parts.py",
                      f"https://github.com/{name}")

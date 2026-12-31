@@ -94,5 +94,8 @@ jobs:
       - name: Install Zig
         run: ci/scripts/install-zig.sh
 
+      - name: Check the parts list of the bill of materials
+        run: python3 tools/bom_parts.py check && python3 tools/test_bom_parts.py
+
       - name: Run the README and compare it with the committed one
         run: ci/scripts/check-readme.sh

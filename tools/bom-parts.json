@@ -120,6 +120,9 @@
       },
       "pinned_in": {
         "tools/extract_glyphs.py": "@fontsource/inter@6.0.2"
+      },
+      "unchanged": {
+        "src/render/fonts/inter.zig": "8085482dacd20f61bcdbb6bbf945d426f4a28f8bab7cbdee94ce2854e114dfb85b0d2a268d947a0a442f67f32f94fe21"
       }
     },
     {
@@ -139,6 +142,9 @@
       },
       "pinned_in": {
         "tools/extract_glyphs.py": "@fontsource/geist-sans@6.0.2"
+      },
+      "unchanged": {
+        "src/render/fonts/geist.zig": "3a92814acf932ef04dcb548c720d7584610a15aebe3bebc479403844e4eeb216d55af984d13207d243251a9d6604ac76"
       }
     },
     {
@@ -158,6 +164,9 @@
       },
       "pinned_in": {
         "tools/extract_glyphs.py": "@fontsource/geist-mono@6.0.2"
+      },
+      "unchanged": {
+        "src/render/fonts/geist_mono.zig": "ea67f385d5a9041c777832f76f8ae83f35d1683be2c44338e12feac175deb5893669be2e4918a4ede6a382ccbfca0c0c"
       }
     },
     {
@@ -182,7 +191,7 @@
     {
       "name": "zig",
       "version": "0.16.0",
-      "purl": "pkg:generic/zig@0.16.0",
+      "purl": "pkg:generic/zig@0.16.0?arch=x86_64",
       "type": "application",
       "scope": "required",
       "license": "MIT",
@@ -200,9 +209,29 @@
       }
     },
     {
+      "name": "zig",
+      "version": "0.16.0",
+      "purl": "pkg:generic/zig@0.16.0?arch=aarch64",
+      "type": "application",
+      "scope": "required",
+      "license": "MIT",
+      "supplier": "Zig contributors",
+      "url": "https://codeberg.org/ziglang/zig",
+      "description": "Compiler. Its standard library and musl are linked into the server.",
+      "hash": {
+        "alg": "SHA-256",
+        "content": "ea4b09bfb22ec6f6c6ceac57ab63efb6b46e17ab08d21f69f3a48b38e1534f17",
+        "of": "zig-aarch64-linux-0.16.0.tar.xz"
+      },
+      "pinned_in": {
+        "ci/tools.zig": "ea4b09bfb22ec6f6c6ceac57ab63efb6b46e17ab08d21f69f3a48b38e1534f17",
+        "Dockerfile": "ea4b09bfb22ec6f6c6ceac57ab63efb6b46e17ab08d21f69f3a48b38e1534f17"
+      }
+    },
+    {
       "name": "melange",
       "version": "0.67.0",
-      "purl": "pkg:github/chainguard-dev/melange@v0.67.0",
+      "purl": "pkg:github/chainguard-dev/melange@v0.67.0?arch=x86_64",
       "type": "application",
       "scope": "excluded",
       "license": "Apache-2.0",
@@ -219,9 +248,28 @@
       }
     },
     {
+      "name": "melange",
+      "version": "0.67.0",
+      "purl": "pkg:github/chainguard-dev/melange@v0.67.0?arch=aarch64",
+      "type": "application",
+      "scope": "excluded",
+      "license": "Apache-2.0",
+      "supplier": "chainguard-dev",
+      "url": "https://github.com/chainguard-dev/melange",
+      "description": "Release tool. Not in the server.",
+      "hash": {
+        "alg": "SHA-256",
+        "content": "489a7e8f51d1f1a28daa228bf6e966b2a377a234f95596f7b20f88e4de6e3580",
+        "of": "melange_0.67.0_linux_arm64.tar.gz"
+      },
+      "pinned_in": {
+        "ci/tools.zig": "489a7e8f51d1f1a28daa228bf6e966b2a377a234f95596f7b20f88e4de6e3580"
+      }
+    },
+    {
       "name": "apko",
       "version": "1.5.24",
-      "purl": "pkg:github/chainguard-dev/apko@v1.5.24",
+      "purl": "pkg:github/chainguard-dev/apko@v1.5.24?arch=x86_64",
       "type": "application",
       "scope": "excluded",
       "license": "Apache-2.0",
@@ -238,9 +286,28 @@
       }
     },
     {
+      "name": "apko",
+      "version": "1.5.24",
+      "purl": "pkg:github/chainguard-dev/apko@v1.5.24?arch=aarch64",
+      "type": "application",
+      "scope": "excluded",
+      "license": "Apache-2.0",
+      "supplier": "chainguard-dev",
+      "url": "https://github.com/chainguard-dev/apko",
+      "description": "Release tool. Not in the server.",
+      "hash": {
+        "alg": "SHA-256",
+        "content": "87abe6fbcbadca2856f97dd83e8b6c34dea7058102f0fa357cdddc326b3646f5",
+        "of": "apko_1.5.24_linux_arm64.tar.gz"
+      },
+      "pinned_in": {
+        "ci/tools.zig": "87abe6fbcbadca2856f97dd83e8b6c34dea7058102f0fa357cdddc326b3646f5"
+      }
+    },
+    {
       "name": "cosign",
       "version": "3.1.7",
-      "purl": "pkg:github/sigstore/cosign@v3.1.7",
+      "purl": "pkg:github/sigstore/cosign@v3.1.7?arch=x86_64",
       "type": "application",
       "scope": "excluded",
       "license": "Apache-2.0",
@@ -257,9 +324,28 @@
       }
     },
     {
+      "name": "cosign",
+      "version": "3.1.7",
+      "purl": "pkg:github/sigstore/cosign@v3.1.7?arch=aarch64",
+      "type": "application",
+      "scope": "excluded",
+      "license": "Apache-2.0",
+      "supplier": "sigstore",
+      "url": "https://github.com/sigstore/cosign",
+      "description": "Release tool. Not in the server.",
+      "hash": {
+        "alg": "SHA-256",
+        "content": "c84ae4e7cf6e53144927a255cc74f160d737d916332d2e78eec681ec33b90977",
+        "of": "cosign-linux-arm64"
+      },
+      "pinned_in": {
+        "ci/tools.zig": "c84ae4e7cf6e53144927a255cc74f160d737d916332d2e78eec681ec33b90977"
+      }
+    },
+    {
       "name": "dagger",
       "version": "0.21.12",
-      "purl": "pkg:github/dagger/dagger@v0.21.12",
+      "purl": "pkg:github/dagger/dagger@v0.21.12?arch=x86_64",
       "type": "application",
       "scope": "excluded",
       "license": "Apache-2.0",
@@ -273,6 +359,25 @@
       },
       "pinned_in": {
         "ci/scripts/install-dagger.sh": "1c8a2949b461c488506e5e668d6e3a0ff3b90ad588fb151f9a8fe77845bc9d7f"
+      }
+    },
+    {
+      "name": "dagger",
+      "version": "0.21.12",
+      "purl": "pkg:github/dagger/dagger@v0.21.12?arch=aarch64",
+      "type": "application",
+      "scope": "excluded",
+      "license": "Apache-2.0",
+      "supplier": "dagger",
+      "url": "https://github.com/dagger/dagger",
+      "description": "Runs the build pipeline. Not in the server.",
+      "hash": {
+        "alg": "SHA-256",
+        "content": "922a6644d91f1e0db6d86bd3ffd6d4ffe9624c1b776d780198dbd5f4fcb2cf9f",
+        "of": "dagger_v0.21.12_linux_arm64.tar.gz"
+      },
+      "pinned_in": {
+        "ci/scripts/install-dagger.sh": "922a6644d91f1e0db6d86bd3ffd6d4ffe9624c1b776d780198dbd5f4fcb2cf9f"
       }
     },
     {
@@ -330,6 +435,63 @@
       },
       "pinned_in": {
         ".github/workflows/build-attest.yaml": "400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0"
+      }
+    },
+    {
+      "name": "dagger engine",
+      "version": "0.21.12",
+      "purl": "pkg:docker/engine@v0.21.12?repository_url=registry.dagger.io",
+      "type": "container",
+      "scope": "excluded",
+      "license": "Apache-2.0",
+      "supplier": "dagger",
+      "url": "https://github.com/dagger/dagger",
+      "description": "Runs the build pipeline. Not in the server.",
+      "hash": {
+        "alg": "SHA-256",
+        "content": "b4a1a7b7b663e0da98d7f4c675762d40d78d7e507a5756c4f1015a0e1dd6380a",
+        "of": "the image index"
+      },
+      "pinned_in": {
+        "ci/scripts/install-dagger.sh": "b4a1a7b7b663e0da98d7f4c675762d40d78d7e507a5756c4f1015a0e1dd6380a"
+      }
+    },
+    {
+      "name": "dagger-zig",
+      "version": "bd8e0a7611e3",
+      "purl": "pkg:github/MChorfa/dagger-zig@bd8e0a7611e30d4f6b5d9052fe7fe512c0442eda",
+      "type": "application",
+      "scope": "excluded",
+      "license": "Apache-2.0",
+      "supplier": "MChorfa",
+      "url": "https://github.com/MChorfa/dagger-zig",
+      "description": "Dagger SDK runtime for the pipeline. Not in the server.",
+      "hash": {
+        "alg": "SHA-384",
+        "content": "90bf4f747fa772816653a28b287d0d4bb25facfba42ca9dc1d8f823141e30b5350786061979e4972e76cfe3342b312a6",
+        "of": "source files at commit bd8e0a7611e30d4f6b5d9052fe7fe512c0442eda, see tools/bom_parts.py"
+      },
+      "pinned_in": {
+        "dagger.json": "bd8e0a7611e30d4f6b5d9052fe7fe512c0442eda"
+      }
+    },
+    {
+      "name": "readme-contract",
+      "version": "45866e02cd66",
+      "purl": "pkg:github/MChorfa/readme-contract@45866e02cd6691830f2fd93b1051bfd1ddead70d",
+      "type": "application",
+      "scope": "excluded",
+      "license": "MIT",
+      "supplier": "MChorfa",
+      "url": "https://github.com/MChorfa/readme-contract",
+      "description": "Checks the README. Not in the server.",
+      "hash": {
+        "alg": "SHA-384",
+        "content": "55ac14a2fa7ed12bed37c824d92ab138422c72059b143e0870e614fd1d282b486a2e688bf7e6501c094441e648a1d200",
+        "of": "source files at commit 45866e02cd6691830f2fd93b1051bfd1ddead70d, see tools/bom_parts.py"
+      },
+      "pinned_in": {
+        "ci/scripts/check-readme.sh": "45866e02cd6691830f2fd93b1051bfd1ddead70d"
       }
     }
   ]
