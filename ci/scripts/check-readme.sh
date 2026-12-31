@@ -4,7 +4,7 @@
 set -eu
 
 # https://github.com/MChorfa/readme-contract
-rev=45866e02cd6691830f2fd93b1051bfd1ddead70d
+rev=1bb09d38471de9cef8e9dbeec07b7a7dec024b2e
 
 zig build --system zig-pkg -Doptimize=ReleaseSafe
 cargo install --locked --git https://github.com/MChorfa/readme-contract --rev "$rev"
