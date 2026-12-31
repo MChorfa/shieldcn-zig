@@ -2,11 +2,11 @@
     .name = .shieldcn,
     .version = "0.2.0",
     .fingerprint = 0x5b79b24b9e928d4a,
-    .minimum_zig_version = "0.16.0",
+    .minimum_zig_version = "0.17.1",
     .dependencies = .{
         .zigimg = .{
-            .url = "git+https://github.com/zigimg/zigimg#096115a3eeae1a4c477496d575f1f1f74865387c",
-            .hash = "zigimg-0.1.0-8_eo2mHBFwDLhWjXriR17_b7VF6qML1f98Xokp7ZZbop",
+            .url = "git+https://github.com/zigimg/zigimg#f5fe07487dc17ab40e5daa38211e5782a23f4776",
+            .hash = "zigimg-0.1.0-8_eo2r1LGACI-MYWvYRGp6ZRgQFnecakzOrMZkkwbT42",
         },
         .dagger_sdk = .{
             .url = "git+https://github.com/MChorfa/dagger-zig#v0.4.0",

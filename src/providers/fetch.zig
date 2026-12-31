@@ -167,7 +167,7 @@ fn get(policy: Policy, arena: std.mem.Allocator, url: []const u8, token: ?[]cons
     };
 }
 
-/// Like std.http.Client.fetch, which in Zig 0.16.0 crashes if the connection fails while
+/// Like std.http.Client.fetch, which in Zig 0.17.1 crashes if the connection fails while
 /// the body is arriving.
 fn getOrFail(arena: std.mem.Allocator, url: []const u8, token: ?[]const u8, io: std.Io) !Response {
     var client = std.http.Client{ .allocator = arena, .io = io };
@@ -179,7 +179,7 @@ fn getOrFail(arena: std.mem.Allocator, url: []const u8, token: ?[]const u8, io: 
             .user_agent = .{ .override = "shieldcn-zig/0.1" },
         },
         // std.http would send the token on to whatever host a redirect names. (It has
-        // `privileged_headers` for this, but Zig 0.16.0 never writes those to the wire.)
+        // `privileged_headers` for this, but Zig 0.17.1 never writes those to the wire.)
         .redirect_behavior = if (token != null) .unhandled else @enumFromInt(3),
     });
     defer req.deinit();
@@ -205,7 +205,7 @@ fn getOrFail(arena: std.mem.Allocator, url: []const u8, token: ?[]const u8, io: 
     var decompress: std.http.Decompress = undefined;
     const reader = response.readerDecompressing(&transfer, &decompress, window);
     const body = try reader.allocRemaining(arena, .limited(max_body));
-    // Zig 0.16.0 reports a connection closed short of Content-Length as a normal end.
+    // Zig 0.17.1 reports a connection closed short of Content-Length as a normal end.
     if (req.reader.state == .body_remaining_content_length) return error.HttpRequestTruncated;
     return .{ .status = status, .body = body };
 }

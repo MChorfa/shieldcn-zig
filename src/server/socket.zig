@@ -2,7 +2,7 @@ const std = @import("std");
 const audit = @import("../util/audit.zig");
 
 /// shieldcn-zig — server/socket.zig
-/// Raw POSIX sockets (Zig 0.16 std.Io.net lacks listen() API): the listener,
+/// Raw POSIX sockets: the listener,
 /// reading one request, and the health probe.
 pub fn openListener(host: []const u8, port: u16) !i32 {
     // Create socket using raw POSIX syscalls

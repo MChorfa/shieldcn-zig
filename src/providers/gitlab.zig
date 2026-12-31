@@ -303,8 +303,8 @@ test "open merge requests are counted, and a full page says so" {
     for ([_]struct { body: []const u8, shown: []const u8 }{
         .{ .body = "[]", .shown = "0" },
         .{ .body = "[" ++ one ++ "," ++ one ++ "," ++ one ++ "]", .shown = "3" },
-        .{ .body = "[" ++ (one ++ ",") ** 98 ++ one ++ "]", .shown = "99" },
-        .{ .body = "[" ++ (one ++ ",") ** 99 ++ one ++ "]", .shown = "100+" },
+        .{ .body = "[" ++ comptime fmt.repeat(one ++ ",", 98) ++ one ++ "]", .shown = "99" },
+        .{ .body = "[" ++ comptime fmt.repeat(one ++ ",", 99) ++ one ++ "]", .shown = "100+" },
     }) |case| {
         const badge = mergeRequestsBadge(a, "o", "r", case.body);
         try json.expectBadge(badge, "merge requests", case.shown, page);

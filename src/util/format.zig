@@ -21,9 +21,22 @@ fn formatWithSuffix(n: u64, div: u64, suffix: []const u8, buf: []u8) []const u8 
         std.fmt.bufPrint(buf, "{d:.1}{s}", .{ val, suffix }) catch unreachable;
 }
 
+/// `text` written `n` times. Zig 0.17 removed `text ** n`.
+pub fn repeat(comptime text: []const u8, comptime n: usize) *const [text.len * n]u8 {
+    comptime {
+        var all: []const u8 = "";
+        for (0..n) |_| all = all ++ text;
+        return all[0 .. text.len * n];
+    }
+}
+
 // ------------------------------------------------------------------
 // Tests
 // ------------------------------------------------------------------
+
+test "repeat writes the text n times" {
+    try std.testing.expectEqualStrings("ababab", comptime repeat("ab", 3));
+}
 
 test "formatCount small" {
     var buf: [32]u8 = undefined;
