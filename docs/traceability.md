@@ -25,11 +25,25 @@ zig build test --system zig-pkg -Doptimize=ReleaseSafe --summary all
 | Stored memo values exhaust memory | The store takes 1000 keys | `src/db/memo.zig` | `a full store refuses new keys and still updates old ones` |
 | A request forges an audit line | Bytes that are not plain text are printed as `\xNN` | `src/util/audit.zig` | `the printed line escapes control characters and bytes above 0x7E` |
 
+## Check a release
+
+This asks GitHub whether the release workflow in this repository built the image:
+
+```sh
+gh attestation verify oci://ghcr.io/mchorfa/shieldcn-zig:v0.2.0-rc.1 \
+  --repo MChorfa/shieldcn-zig \
+  --signer-workflow MChorfa/shieldcn-zig/.github/workflows/build-attest.yaml
+```
+
+The image also has a cosign signature. Cosign 2.5.3 does not find it.
+
 ## Not covered
 
 - The server has no TLS, no login and no rate limit. Put a proxy in front of it.
 - The limit of 64 connections, the 5 seconds a client gets and the limit of 1 million pixels have no automated test.
 - The host list applies to the first address. A redirect without a token may lead to any host.
 - The provider tests use plain HTTP on 127.0.0.1, so they do not cover TLS.
-- No release has build provenance yet. The workflow asks for it, and only a release can show that it works.
+- Only the test release `v0.2.0-rc.1` has build provenance. The releases before it have none.
+- The published image is not started. CI starts an image built from the same source.
+- The packages are numbered `0.1.0`, whatever the release is called.
 - Release signatures use P-256, under a [time-limited exception](signing-exception.md).
