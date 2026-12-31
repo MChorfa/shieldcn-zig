@@ -9,6 +9,13 @@ case "$TAG" in
   v[0-9]*) ;;
   *) echo "tag must look like v1.2.3, got: $TAG" >&2; exit 1 ;;
 esac
+# The packages carry their own version. v1.2.3 and v1.2.3-rc.1 both need 1.2.3.
+version=${TAG#v}
+version=${version%%-*}
+for arch in x86_64 aarch64; do
+  set -- "/pkg/packages/$arch/shieldcn-$version-r"[0-9]*.apk
+  [ -f "$1" ] || { echo "$TAG: the $arch package is not version $version, see melange.yaml" >&2; exit 1; }
+done
 # Registries want lower-case repository names.
 REPO=$(printf '%s' "$REPO" | tr '[:upper:]' '[:lower:]')
 

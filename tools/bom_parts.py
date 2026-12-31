@@ -104,6 +104,13 @@ def check():
                 errors.append(f"{part['name']}: {file} has changed, so check where it now comes from")
         if "folder" in part and digest(tree(ROOT / part["folder"])) != part["hash"]["content"]:
             errors.append(f"{part['name']}: {part['folder']} has changed")
+        for notice in part.get("notices", []):
+            if notice not in (ROOT / "ci" / "compile.zig").read_text() or not (ROOT / notice).is_file():
+                errors.append(f"{part['name']}: {notice} is not shipped with the server")
+            elif "folder" in part and (ROOT / notice).read_bytes() != (ROOT / part["folder"] / "LICENSE").read_bytes():
+                errors.append(f"{part['name']}: {notice} is not the license text of the vendored copy")
+        if part["scope"] == "required" and not part.get("notices"):
+            errors.append(f"{part['name']}: ships in the server without its license text")
         pins_content = part["hash"]["content"] in part.get("pinned_in", {}).values()
         if part["scope"] == "required" and not (pins_content or "folder" in part or "unchanged" in part):
             errors.append(f"{part['name']}: ships in the server, but nothing ties the list to its content")
@@ -115,6 +122,13 @@ def check():
     if errors:
         sys.exit("tools/bom-parts.json is out of date:\n  " + "\n  ".join(errors))
     print(f"parts list matches: {len(listed)} actions, {len(parts['parts'])} other parts")
+
+
+def save(parts):
+    """One line for each action and part, so that a change is one line in a diff."""
+    actions = ",\n".join(f"  {json.dumps(name)}: {json.dumps(a)}" for name, a in parts["actions"].items())
+    others = ",\n".join(f"  {json.dumps(p)}" for p in parts["parts"])
+    LIST.write_text(f'{{"source": {json.dumps(parts["source"])},\n"actions": {{\n{actions}\n}},\n"parts": [\n{others}\n]}}\n')
 
 
 def current():
@@ -146,7 +160,7 @@ def refresh():
             text = next(d for n, d in files if re.fullmatch(r"LICENSE(\.\w+)?", n))
             entry = {"commit": commit, "license": license_of(text.decode()), "sha384": digest(files)}
         parts["actions"][name] = {**entry, "version": version}
-    LIST.write_text(json.dumps(parts, indent=2) + "\n")
+    save(parts)
 
 
 def describe(comp, license_id, alg, content, hash_of, url):

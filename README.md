@@ -118,4 +118,4 @@ You see `"label":"deploy","message":"blue"`.
 
 ## Owner and license
 
-MChorfa. Open an issue on GitHub. License: [MIT. The embedded fonts are under the SIL Open Font License, see fonts/](LICENSE).
+MChorfa. Open an issue on GitHub. License: [MIT. The embedded fonts are under the SIL Open Font License, see fonts/. The other parts built in are MIT, see licenses/](LICENSE).

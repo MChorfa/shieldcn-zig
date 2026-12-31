@@ -13,7 +13,7 @@ for apk in "$@"; do
   tar -xzf "$apk" -C "$dir"
   bin=$dir/usr/bin/shieldcn
   [ -x "$bin" ] || die "usr/bin/shieldcn is missing"
-  for f in LICENSE Geist-OFL.txt Inter-OFL.txt; do
+  for f in LICENSE Geist-OFL.txt Inter-OFL.txt developer-icons.txt musl.txt zig.txt zigimg.txt; do
     [ -s "$dir/usr/share/licenses/shieldcn/$f" ] || die "licence $f is missing"
   done
   echo "== $apk"

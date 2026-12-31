@@ -1,6 +1,6 @@
 package:
   name: shieldcn
-  version: 0.1.0
+  version: 0.2.0
   epoch: 0
   description: shields.io alternative — self-hosted badge server in Zig
   copyright:
@@ -18,10 +18,13 @@ environment:
 pipeline:
   - runs: |
       install -Dm755 /home/build/zig-out/bin/shieldcn "${{targets.destdir}}"/usr/bin/shieldcn
-      # The embedded fonts are under the OFL, which travels with them.
+      # Each part that is built into the server brings its licence text.
       licences="${{targets.destdir}}"/usr/share/licenses/shieldcn
       install -Dm644 /home/build/LICENSE "$licences"/LICENSE
       install -Dm644 /home/build/fonts/Geist-OFL.txt "$licences"/Geist-OFL.txt
       install -Dm644 /home/build/fonts/Inter-OFL.txt "$licences"/Inter-OFL.txt
+      for part in developer-icons musl zig zigimg; do
+        install -Dm644 "/home/build/licenses/$part.txt" "$licences/$part.txt"
+      done
 
   - uses: strip

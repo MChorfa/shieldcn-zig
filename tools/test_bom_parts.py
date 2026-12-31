@@ -15,7 +15,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 import bom_parts
 
-COPIED = [".github", "ci", "zig-pkg", "Dockerfile", "LICENSE", "apko.yaml", "build.zig.zon", "dagger.json",
+COPIED = [".github", "ci", "zig-pkg", "Dockerfile", "LICENSE", "fonts", "licenses", "apko.yaml", "build.zig.zon", "dagger.json",
           "melange.yaml", "src/icons", "src/render/fonts", "tools"]
 CHECKOUT = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1"
 
@@ -86,6 +86,20 @@ class PartsCheck(unittest.TestCase):
             part.pop("unchanged", None)
         bom_parts.LIST.write_text(json.dumps(parts))
         self.refused("nothing ties the list to its content")
+
+    def test_a_shipped_part_without_its_license_text_is_refused(self):
+        (self.root / "licenses/zig.txt").unlink()
+        self.refused("zig: licenses/zig.txt is not shipped")
+
+    def test_a_license_text_that_is_not_the_vendored_one_is_refused(self):
+        self.add("licenses/zigimg.txt", "changed")
+        self.refused("zigimg: licenses/zigimg.txt is not the license text")
+
+    def test_a_new_shipped_part_needs_a_license_text(self):
+        parts = bom_parts.load()
+        parts["parts"][0].pop("notices")
+        bom_parts.LIST.write_text(json.dumps(parts))
+        self.refused("without its license text")
 
     def test_what_syft_finds_must_match_the_list(self):
         for name, version in (("evil/new", "v1"), ("actions/checkout", "v6.0.0")):

@@ -41,7 +41,16 @@ pub fn buildForTarget(
     return ctr.directory("./zig-out", null);
 }
 
-const licence_files = [_][]const u8{ "LICENSE", "fonts/Geist-OFL.txt", "fonts/Inter-OFL.txt" };
+/// The project licence, and one for each part that is built into the server.
+pub const licence_files = [_][]const u8{
+    "LICENSE",
+    "fonts/Geist-OFL.txt",
+    "fonts/Inter-OFL.txt",
+    "licenses/developer-icons.txt",
+    "licenses/musl.txt",
+    "licenses/zig.txt",
+    "licenses/zigimg.txt",
+};
 
 pub const Layout = enum {
     /// Same relative paths as the source tree, for melange.
@@ -49,21 +58,21 @@ pub const Layout = enum {
     /// Flat, as installed under /usr/share/licenses/shieldcn.
     installed,
 
-    fn paths(self: Layout) [licence_files.len][]const u8 {
+    fn path(self: Layout, file: []const u8) []const u8 {
         return switch (self) {
-            .source => licence_files,
-            .installed => .{ "LICENSE", "Geist-OFL.txt", "Inter-OFL.txt" },
+            .source => file,
+            .installed => std.fs.path.basenamePosix(file),
         };
     }
 };
 
-/// Add the project licence and the licences of the embedded fonts to `dest`.
+/// Add every licence text to `dest`.
 pub fn withLicences(src: dagger.Directory, dest: dagger.Directory, layout: Layout) !dagger.Directory {
     var out = dest;
-    for (licence_files, layout.paths()) |from, to| {
-        var file = try src.file(from);
+    for (licence_files) |name| {
+        var file = try src.file(name);
         const file_id = try file.id();
-        out = try out.withFile(to, file_id.value, null, null);
+        out = try out.withFile(layout.path(name), file_id.value, null, null);
     }
     return out;
 }
