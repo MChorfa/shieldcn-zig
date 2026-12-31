@@ -1,0 +1,336 @@
+{
+  "source": "https://github.com/MChorfa/shieldcn-zig",
+  "actions": {
+    "actions/attest": {
+      "commit": "1e69f48acb82d1966a394da916b4c1698aa569d6",
+      "license": "MIT",
+      "sha384": "24571b78dfe84bc70cee2a23ef76ba03eec5a70612913a136618d6d0ffb7fe6247a90686e85be17d5055f5b1f33cc3ff",
+      "version": "v4.2.2"
+    },
+    "actions/checkout": {
+      "commit": "3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "license": "MIT",
+      "sha384": "3e96a7097b5294ad2520ed6a80c041ba0907cd0f3914c9da69ab0e5a716b8e2e7a4b4de5dbf147dc9d489b31b4f84a35",
+      "version": "v7.0.1"
+    },
+    "actions/configure-pages": {
+      "commit": "45bfe0192ca1faeb007ade9deae92b16b8254a0d",
+      "license": "MIT",
+      "sha384": "57d34a223c811af0241ccf45e3e838c7802dd6a5cc019b16c85c30ac064d7235157cf070c8a9d52fd673c38f311dd6a3",
+      "version": "v6.0.0"
+    },
+    "actions/deploy-pages": {
+      "commit": "368f82528645a54fb793d4d04e342629a3f51346",
+      "license": "MIT",
+      "sha384": "1afed35a222dc9167ad8805cef71a52ca9257554689ecb7175b033e24be7749e940e4a38a19a601f6f5075d019a2a9cf",
+      "version": "v5.0.1"
+    },
+    "actions/download-artifact": {
+      "commit": "9000827ccba6bdab643e8b6fd33ac0654aef8333",
+      "license": "MIT",
+      "sha384": "5df1bc0a072e54768947fc85a0f06154b61cdd65b2ebf0ad77e27a348b229ddbc3fd9d6eec0f75294366448f273d4f9a",
+      "version": "v8.0.2"
+    },
+    "actions/upload-artifact": {
+      "commit": "cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+      "license": "MIT",
+      "sha384": "83d94f910c2aa01d84af9e977c20f7f458e7f210e8a51fb05a13e515fc453fe3da85c38ce9aff492b562f7b9fdf2816a",
+      "version": "v7.0.2"
+    },
+    "actions/upload-pages-artifact": {
+      "commit": "184611a949513b20f61dfa428290541c8711cfdf",
+      "license": "MIT",
+      "sha384": "ba4dfa5b60853edc932e7c30a16447b3842422138f48cb4109b44dbdb0cd05e0ec42b7b4d0efb17b8cb6de22f45819f3",
+      "version": "v5.0.1"
+    },
+    "docker/login-action": {
+      "commit": "8aa5831fb8d48d8f76594c7ddde61ae58019f550",
+      "license": "Apache-2.0",
+      "sha384": "766cf42fb634266963729532c65130710335c01e32796fa4d85a06e0016b6a469fabf39c32963d606e315f3be4789ab9",
+      "version": "v4.8.0"
+    },
+    "docker/setup-qemu-action": {
+      "commit": "99012661954931238ded8c8b007157a8430204e1",
+      "license": "Apache-2.0",
+      "sha384": "bf1c752c24f3771975ed1a4c89d82d3a75a445e043d0eb6c9ef1857fd9f2f6ab240823ccf17afefef23ac456ad16849c",
+      "version": "v4.4.0"
+    },
+    "softprops/action-gh-release": {
+      "commit": "4b16ca36ffa01f3b44351ceb81325d21f48602d5",
+      "license": "MIT",
+      "sha384": "4e33404e1885a42f9c4f6cc7cf8dc297c3a7fa5b0a50b16cbb70a7ceaf77f09bc725530e35651c03afa3c4a9867df69b",
+      "version": "v3.1.1"
+    }
+  },
+  "parts": [
+    {
+      "name": "zigimg",
+      "version": "0.1.0",
+      "purl": "pkg:github/zigimg/zigimg@096115a3eeae1a4c477496d575f1f1f74865387c",
+      "type": "library",
+      "scope": "required",
+      "license": "MIT",
+      "supplier": "zigimg developers",
+      "url": "https://github.com/zigimg/zigimg",
+      "description": "Writes the PNG badges. Compiled into the server.",
+      "hash": {
+        "alg": "SHA-384",
+        "content": "a72186d6f6160ac6e1e598a64246d4147cbc755a071dae197c668784c58119690830998134575dbe634430631e3f2cf3",
+        "of": "files in zig-pkg/zigimg-0.1.0-8_eo2mHBFwDLhWjXriR17_b7VF6qML1f98Xokp7ZZbop, see tools/bom_parts.py"
+      },
+      "folder": "zig-pkg/zigimg-0.1.0-8_eo2mHBFwDLhWjXriR17_b7VF6qML1f98Xokp7ZZbop",
+      "pinned_in": {
+        "build.zig.zon": "zigimg-0.1.0-8_eo2mHBFwDLhWjXriR17_b7VF6qML1f98Xokp7ZZbop"
+      }
+    },
+    {
+      "name": "dagger_sdk",
+      "version": "0.3.5",
+      "purl": "pkg:github/MChorfa/dagger-zig@v0.4.0",
+      "type": "library",
+      "scope": "excluded",
+      "license": "Apache-2.0",
+      "supplier": "MChorfa",
+      "url": "https://github.com/MChorfa/dagger-zig",
+      "description": "Runs the build pipeline. Not in the server.",
+      "hash": {
+        "alg": "SHA-384",
+        "content": "5b4cfa0a18294cb10fff5f4ca8af67b9facb2f586966d78219396e9b37642aa2b22aa2a42dc5487117de03f01fd97abc",
+        "of": "files in zig-pkg/dagger_sdk-0.3.5-LXrZ7GawGACw8A-ST4QbS4wFrBflzYwGM22R1ZcMSKVQ, see tools/bom_parts.py"
+      },
+      "folder": "zig-pkg/dagger_sdk-0.3.5-LXrZ7GawGACw8A-ST4QbS4wFrBflzYwGM22R1ZcMSKVQ",
+      "pinned_in": {
+        "build.zig.zon": "dagger_sdk-0.3.5-LXrZ7GawGACw8A-ST4QbS4wFrBflzYwGM22R1ZcMSKVQ"
+      }
+    },
+    {
+      "name": "@fontsource/inter",
+      "version": "6.0.2",
+      "purl": "pkg:npm/%40fontsource/inter@6.0.2",
+      "type": "library",
+      "scope": "required",
+      "license": "OFL-1.1",
+      "supplier": "Fontsource",
+      "url": "https://github.com/fontsource/fontsource",
+      "description": "Inter glyphs, built into the server.",
+      "hash": {
+        "alg": "SHA-512",
+        "content": "9506f60fde1c6200d90425c3bfc37d2d4ca8825ec16943a80ac9f59a836cb1f1a7357434b5bdb7ece3a3228afc09b1788fa8b44063f09f5a4b8b9d3578aa1fa2",
+        "of": "the npm package file"
+      },
+      "pinned_in": {
+        "tools/extract_glyphs.py": "@fontsource/inter@6.0.2"
+      }
+    },
+    {
+      "name": "@fontsource/geist-sans",
+      "version": "6.0.2",
+      "purl": "pkg:npm/%40fontsource/geist-sans@6.0.2",
+      "type": "library",
+      "scope": "required",
+      "license": "OFL-1.1",
+      "supplier": "Fontsource",
+      "url": "https://github.com/fontsource/fontsource",
+      "description": "Geist glyphs, built into the server.",
+      "hash": {
+        "alg": "SHA-512",
+        "content": "f56752ac2fc97c22c6cb45d5baf6aa991a5d7589b5450d7254a64efab7d031a538f4794c81bdff7c6f8b4238542874ec6768e7962d176e5e48851ddae54728d3",
+        "of": "the npm package file"
+      },
+      "pinned_in": {
+        "tools/extract_glyphs.py": "@fontsource/geist-sans@6.0.2"
+      }
+    },
+    {
+      "name": "@fontsource/geist-mono",
+      "version": "6.0.2",
+      "purl": "pkg:npm/%40fontsource/geist-mono@6.0.2",
+      "type": "library",
+      "scope": "required",
+      "license": "OFL-1.1",
+      "supplier": "Fontsource",
+      "url": "https://github.com/fontsource/fontsource",
+      "description": "Geist Mono glyphs, built into the server.",
+      "hash": {
+        "alg": "SHA-512",
+        "content": "4916e09ec4efa657db391a89420b96950992a4c46ae46a1b73fb06c145a29b0b9e74b8a427bf222555c523b0ffd803b6f13026e36da44e8697e1b1a14de1e016",
+        "of": "the npm package file"
+      },
+      "pinned_in": {
+        "tools/extract_glyphs.py": "@fontsource/geist-mono@6.0.2"
+      }
+    },
+    {
+      "name": "developer-icons",
+      "version": "7.0.0",
+      "purl": "pkg:github/xandemon/developer-icons@78d24ebc55ec93d64dc120e0d2b221811d787336",
+      "type": "library",
+      "scope": "required",
+      "license": "MIT",
+      "supplier": "xandemon",
+      "url": "https://github.com/xandemon/developer-icons",
+      "description": "319 brand icons, built into the server.",
+      "hash": {
+        "alg": "SHA-384",
+        "content": "c5b046d53953e976b6b0cdc8f01a889a46317bbd75fe0dc92e574357338a695d7f4d162336104a2eeab2f3d14cca4b6a",
+        "of": "source files at commit 78d24ebc55ec93d64dc120e0d2b221811d787336, see tools/bom_parts.py"
+      },
+      "unchanged": {
+        "src/icons/embedded.zig": "201e871b120992852a34d1956d81108ccbed4186b3146dabbc74de00107545672886570bfebf019d9016b495cd3c1cf4"
+      }
+    },
+    {
+      "name": "zig",
+      "version": "0.16.0",
+      "purl": "pkg:generic/zig@0.16.0",
+      "type": "application",
+      "scope": "required",
+      "license": "MIT",
+      "supplier": "Zig contributors",
+      "url": "https://codeberg.org/ziglang/zig",
+      "description": "Compiler. Its standard library and musl are linked into the server.",
+      "hash": {
+        "alg": "SHA-256",
+        "content": "70e49664a74374b48b51e6f3fdfbf437f6395d42509050588bd49abe52ba3d00",
+        "of": "zig-x86_64-linux-0.16.0.tar.xz"
+      },
+      "pinned_in": {
+        "ci/tools.zig": "70e49664a74374b48b51e6f3fdfbf437f6395d42509050588bd49abe52ba3d00",
+        "Dockerfile": "70e49664a74374b48b51e6f3fdfbf437f6395d42509050588bd49abe52ba3d00"
+      }
+    },
+    {
+      "name": "melange",
+      "version": "0.67.0",
+      "purl": "pkg:github/chainguard-dev/melange@v0.67.0",
+      "type": "application",
+      "scope": "excluded",
+      "license": "Apache-2.0",
+      "supplier": "chainguard-dev",
+      "url": "https://github.com/chainguard-dev/melange",
+      "description": "Release tool. Not in the server.",
+      "hash": {
+        "alg": "SHA-256",
+        "content": "a74cd2f28f8087698dcd58b007831656700e39e3f994e780dc4b19e9cabf9345",
+        "of": "melange_0.67.0_linux_amd64.tar.gz"
+      },
+      "pinned_in": {
+        "ci/tools.zig": "a74cd2f28f8087698dcd58b007831656700e39e3f994e780dc4b19e9cabf9345"
+      }
+    },
+    {
+      "name": "apko",
+      "version": "1.5.24",
+      "purl": "pkg:github/chainguard-dev/apko@v1.5.24",
+      "type": "application",
+      "scope": "excluded",
+      "license": "Apache-2.0",
+      "supplier": "chainguard-dev",
+      "url": "https://github.com/chainguard-dev/apko",
+      "description": "Release tool. Not in the server.",
+      "hash": {
+        "alg": "SHA-256",
+        "content": "45abf52f499f6bd8e835886560b9dfe424d95ff8a1de6db12028f77e5867e801",
+        "of": "apko_1.5.24_linux_amd64.tar.gz"
+      },
+      "pinned_in": {
+        "ci/tools.zig": "45abf52f499f6bd8e835886560b9dfe424d95ff8a1de6db12028f77e5867e801"
+      }
+    },
+    {
+      "name": "cosign",
+      "version": "3.1.7",
+      "purl": "pkg:github/sigstore/cosign@v3.1.7",
+      "type": "application",
+      "scope": "excluded",
+      "license": "Apache-2.0",
+      "supplier": "sigstore",
+      "url": "https://github.com/sigstore/cosign",
+      "description": "Release tool. Not in the server.",
+      "hash": {
+        "alg": "SHA-256",
+        "content": "51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe",
+        "of": "cosign-linux-amd64"
+      },
+      "pinned_in": {
+        "ci/tools.zig": "51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe"
+      }
+    },
+    {
+      "name": "dagger",
+      "version": "0.21.12",
+      "purl": "pkg:github/dagger/dagger@v0.21.12",
+      "type": "application",
+      "scope": "excluded",
+      "license": "Apache-2.0",
+      "supplier": "dagger",
+      "url": "https://github.com/dagger/dagger",
+      "description": "Runs the build pipeline. Not in the server.",
+      "hash": {
+        "alg": "SHA-256",
+        "content": "1c8a2949b461c488506e5e668d6e3a0ff3b90ad588fb151f9a8fe77845bc9d7f",
+        "of": "dagger_v0.21.12_linux_amd64.tar.gz"
+      },
+      "pinned_in": {
+        "ci/scripts/install-dagger.sh": "1c8a2949b461c488506e5e668d6e3a0ff3b90ad588fb151f9a8fe77845bc9d7f"
+      }
+    },
+    {
+      "name": "alpine",
+      "version": "3.20",
+      "purl": "pkg:docker/alpine@3.20",
+      "type": "container",
+      "scope": "excluded",
+      "license": null,
+      "supplier": "Alpine Linux",
+      "url": "https://github.com/alpinelinux/docker-alpine",
+      "description": "Image the build runs in. Not in the server.",
+      "hash": {
+        "alg": "SHA-256",
+        "content": "d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc",
+        "of": "the image index"
+      },
+      "pinned_in": {
+        "ci/tools.zig": "d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc"
+      }
+    },
+    {
+      "name": "registry",
+      "version": "2",
+      "purl": "pkg:docker/registry@2",
+      "type": "container",
+      "scope": "excluded",
+      "license": "Apache-2.0",
+      "supplier": "distribution",
+      "url": "https://github.com/distribution/distribution",
+      "description": "Used to rehearse a publish. Not in the server.",
+      "hash": {
+        "alg": "SHA-256",
+        "content": "a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373",
+        "of": "the image index"
+      },
+      "pinned_in": {
+        "ci/tools.zig": "a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373"
+      }
+    },
+    {
+      "name": "tonistiigi/binfmt",
+      "version": "qemu-v10.2.3-68",
+      "purl": "pkg:docker/tonistiigi/binfmt@qemu-v10.2.3-68",
+      "type": "container",
+      "scope": "excluded",
+      "license": "MIT",
+      "supplier": "tonistiigi",
+      "url": "https://github.com/tonistiigi/binfmt",
+      "description": "Runs arm64 programs in the release build. Not in the server.",
+      "hash": {
+        "alg": "SHA-256",
+        "content": "400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0",
+        "of": "the image index"
+      },
+      "pinned_in": {
+        ".github/workflows/build-attest.yaml": "400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0"
+      }
+    }
+  ]
+}
