@@ -22,13 +22,20 @@ both() {
   echo "$1: amd64 and arm64" >> /out/publish-check.txt
 }
 
-TAG=v0.0.0-rc.1 sh /scripts/publish.sh
+version=$(basename /pkg/packages/x86_64/shieldcn-*.apk .apk)
+version=${version#shieldcn-}
+version=${version%-r*}
+
+if TAG=v99.0.0 sh /scripts/publish.sh; then die "a tag that is not the package version was published"; fi
+if get v99.0.0; then die "a refused tag reached the registry"; fi
+
+TAG=v$version-rc.1 sh /scripts/publish.sh
 ref=$(cat /out/image-ref.txt)
 both "${ref#*@}"
-both v0.0.0-rc.1
+both "v$version-rc.1"
 if get latest; then die "a release candidate moved latest"; fi
 
-TAG=v0.0.0 sh /scripts/publish.sh
-both v0.0.0
+TAG=v$version sh /scripts/publish.sh
+both "v$version"
 both latest
 cat /out/publish-check.txt

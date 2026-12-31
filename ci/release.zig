@@ -141,7 +141,7 @@ fn serveImage(ctx: *dagger.module.Context, tarball: dagger.File) !void {
     image = try image.import(file_id.value, null);
 
     var licences = try image.directory("/usr/share/licenses/shieldcn", null);
-    if ((try licences.entries(null)).len != 3) return error.MissingLicences;
+    if ((try licences.entries(null)).len != compile.licence_files.len) return error.MissingLicences;
 
     image = try image.withExposedPort(5335, null, null, null);
     const service = try image.asService(null, true, null, null, null, null);

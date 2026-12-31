@@ -32,9 +32,10 @@ RUN case "$TARGETARCH" in \
 # ── Stage 2: Hardened runtime ───────────────────────────────────
 FROM scratch
 COPY --from=builder /src/zig-out/bin/shieldcn /shieldcn
-# License texts for the project and the embedded fonts.
+# License texts for the project and for each part built into the server.
 COPY --from=builder /src/LICENSE /LICENSE
 COPY --from=builder /src/fonts /fonts
+COPY --from=builder /src/licenses /licenses
 
 # No shell, no package manager, non-root
 USER 65534:65534

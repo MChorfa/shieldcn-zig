@@ -69,5 +69,5 @@ links:
   - { to: "docs/providers/npm.md", for: "Live npm versions and downloads" }
   - { to: "https://github.com/jal-co/shieldcn", for: "The original shieldcn this follows" }
 owner: "MChorfa. Open an issue on GitHub"
-license: { name: "MIT. The embedded fonts are under the SIL Open Font License, see fonts/", file: "LICENSE" }
+license: { name: "MIT. The embedded fonts are under the SIL Open Font License, see fonts/. The other parts built in are MIT, see licenses/", file: "LICENSE" }
 badges: { renderer: shieldcn, dir: docs/readme }

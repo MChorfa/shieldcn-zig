@@ -1,6 +1,7 @@
 //! The image from the repository's Dockerfile, built and probed by the engine.
 const std = @import("std");
 const dagger = @import("dagger_sdk");
+const compile = @import("compile.zig");
 const tools = @import("tools.zig");
 
 pub fn image(src: dagger.Directory, platform: []const u8) !dagger.Container {
@@ -12,6 +13,10 @@ pub fn image(src: dagger.Directory, platform: []const u8) !dagger.Container {
 /// binary's own `health` command, the one the Docker HEALTHCHECK runs.
 pub fn check(ctx: *dagger.module.Context, src: dagger.Directory, platform: []const u8) ![]const u8 {
     var built = try image(src, platform);
+    for (compile.licence_files) |name| {
+        var licence = try built.file(name, null);
+        if ((try licence.contents(null, null)).len == 0) return error.MissingLicences;
+    }
 
     // Without a server the command has to fail, or a pass would mean nothing.
     var idle = try built.withExec(
