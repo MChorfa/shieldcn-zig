@@ -17,6 +17,7 @@ pub fn check(ctx: *dagger.module.Context, src: dagger.Directory, platform: []con
         var licence = try built.file(name, null);
         if ((try licence.contents(null, null)).len == 0) return error.MissingLicences;
     }
+    try compile.requireCertificates(built);
 
     // Without a server the command has to fail, or a pass would mean nothing.
     var idle = try built.withExec(
