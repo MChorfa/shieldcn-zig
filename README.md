@@ -106,7 +106,7 @@ You see `"label":"deploy","message":"blue"`.
 - GitHub, GitLab and npm badges are tested with sample answers and a local server. The real services were tried by hand, without a token.
 - There is no TLS or login. Anyone who can reach the server can store memo values. Put a proxy in front of it.
 - Text is limited to Western European characters. Others show as `?`.
-- Only the test release `v0.2.0-rc.1` has build provenance. Its image was not started after it was published.
+- Releases before `v0.2.0-rc.1` have no build provenance. The image of that test release cannot draw live badges, so use `v0.2.0`.
 
 ## Where next
 

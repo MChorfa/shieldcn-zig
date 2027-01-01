@@ -43,7 +43,7 @@ The image also has a cosign signature. Cosign 2.5.3 does not find it.
 - The limit of 64 connections, the 5 seconds a client gets and the limit of 1 million pixels have no automated test.
 - The host list applies to the first address. A redirect without a token may lead to any host.
 - The provider tests use plain HTTP on 127.0.0.1, so they do not cover TLS.
-- Only the test release `v0.2.0-rc.1` has build provenance. The releases before it have none.
+- Releases before `v0.2.0-rc.1` have no build provenance.
 - The published image is not started. CI starts an image built from the same source.
 - The packages in `v0.2.0-rc.1` are numbered `0.1.0`. A release since then needs a tag that matches the package version.
 - Release signatures use P-256, under a [time-limited exception](signing-exception.md).

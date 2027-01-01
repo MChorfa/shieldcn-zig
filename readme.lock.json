@@ -1,6 +1,6 @@
 {
   "contract": 1,
-  "source_sha256": "49fcebe34ce1606ca12a843b9642d5e6feace747ef03e1b68682b3734bce98ad",
+  "source_sha256": "310e37cfd9b797d81b22c94b133b64e0875a3c80f75798c3f0e4cf748cd3fa38",
   "results": {
     "claim.requests": {
       "ok": true,
