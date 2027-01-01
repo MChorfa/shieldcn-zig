@@ -32,6 +32,8 @@ RUN case "$TARGETARCH" in \
 # ── Stage 2: Hardened runtime ───────────────────────────────────
 FROM scratch
 COPY --from=builder /src/zig-out/bin/shieldcn /shieldcn
+# Live badges need it: every provider is reached over HTTPS.
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 # License texts for the project and for each part built into the server.
 COPY --from=builder /src/LICENSE /LICENSE
 COPY --from=builder /src/fonts /fonts

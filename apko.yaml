@@ -4,6 +4,8 @@ contents:
     - https://dl-cdn.alpinelinux.org/alpine/v3.20/community
   packages:
     - alpine-baselayout-data
+    # Live badges need it: every provider is reached over HTTPS.
+    - ca-certificates-bundle
     - shieldcn
 
 accounts:

@@ -52,6 +52,21 @@ pub const licence_files = [_][]const u8{
     "licenses/zigimg.txt",
 };
 
+/// Where the server looks for the certificates it trusts.
+const certificates = "/etc/ssl/certs/ca-certificates.crt";
+
+/// Fail unless the image has CA certificates. Without them every HTTPS request fails, so each
+/// live badge says "unavailable", and /health still answers.
+pub fn requireCertificates(image: dagger.Container) !void {
+    var ctr = image;
+    var file = try ctr.file(certificates, null);
+    const text = file.contents(null, null) catch |err| {
+        std.debug.print("cannot read CA certificates from {s} in the image\n", .{certificates});
+        return err;
+    };
+    if (std.mem.indexOf(u8, text, "-----BEGIN CERTIFICATE-----") == null) return error.MissingCertificates;
+}
+
 pub const Layout = enum {
     /// Same relative paths as the source tree, for melange.
     source,
