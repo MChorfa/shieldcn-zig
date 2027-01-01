@@ -99,7 +99,7 @@ You see `"label":"deploy","message":"blue"`.
 | Claim | How | Last result |
 | --- | --- | --- |
 | The unit tests pass. They cover accents, contrast, PNGs, hostile colors, the host list and providers that fail. | tested: `zig build test --system zig-pkg -Doptimize=ReleaseSafe --summary all` | 140 passed |
-| It answers 100 requests in a row while 40 other clients are connected and silent. | tested: `for i in $(seq 40); do sleep 4 < /dev/tcp/127.0.0.1/5335 & done && for i in $(seq 100); do curl -sf -m 1 -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:5335/badge/n-$i-green.svg; done \| sort \| uniq -c` | 100 passed |
+| It answers 100 requests in a row while 40 other clients are connected and silent. | tested: `for i in $(seq 40); do sleep 4 < /dev/tcp/127.0.0.1/5335 & done`<br>`for i in $(seq 100); do curl -sf -m 1 -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:5335/badge/n-$i-green.svg; done \| sort \| uniq -c` | 100 passed |
 
 ## Known limits
 
